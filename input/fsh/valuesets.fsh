@@ -238,6 +238,9 @@ Description: "ValueSet containing SGHI medication codes"
 * ^status = #active
 * include codes from system https://ocl-testing-api.savannahghi.org/fhir/CodeSystem/KNC4Drugs 
 * include SGHIIdentifierCodeSystem#sghidefaultcode "SGHI Default Code"
+* include codes from system https://fhir.slade360.co.ke/fhir/CodeSystem/generic-products-cs
+* include codes from system https://fhir.slade360.co.ke/fhir/CodeSystem/products-cs
+* include codes from system https://fhir.slade360.co.ke/fhir/CodeSystem/active-components-cs
 
 ValueSet: SGHIInvestigationCodes
 Id: investigation-codes

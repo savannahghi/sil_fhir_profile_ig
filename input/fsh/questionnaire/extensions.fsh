@@ -37,3 +37,13 @@ Title: "Answer search credentials"
 Description: "Which credentials a form renderer sends with an answer search."
 * ^status = #active
 * include codes from system SGHIAnswerSearchCredentialsCodeSystem
+
+// SDC names launch contexts for the patient, encounter, user and a few others,
+// but not for a medicine. The prescription form needs the one picked before it opens.
+CodeSystem: SGHILaunchContextCodeSystem
+Id: launch-context
+Title: "Launch context"
+Description: "Launch contexts a form may ask for beyond the ones SDC names."
+* ^status = #active
+* ^caseSensitive = true
+* #medication "Medication" "The medicine picked before the form opened, such as the drug chosen in the prescription picker."
