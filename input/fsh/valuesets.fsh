@@ -632,6 +632,7 @@ Description: "A ValueSet defining the possible units of measurement for medicati
 * include SGHIDosageUnitCodeSystem#puff "Puffs"
 * include SGHIDosageUnitCodeSystem#tab "Tablets"
 * include $ucum#ug "Micrograms"
+* include $ucum#L "Liters"
 * include $ucum#[iU] "International Units"
 * include $ucum#M[iU] "Million Units"
 * include $ucum#meq "Milliequivalents"
