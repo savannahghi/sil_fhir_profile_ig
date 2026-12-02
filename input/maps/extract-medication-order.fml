@@ -50,33 +50,10 @@ group BuildMedicationRequest(source qr : QR, source prescriptionGroup, target me
   //
   // R5's engine reads a choice as `value`: `valueCodeableConcept`, and every
   // `valueX` below, is an invalid property here and failed the whole extraction.
-  //
-  // The confirmed dose form goes in a contained Medication beside the code, because R5
-  // MedicationRequest has no dose form of its own: it belongs to the Medication.
-  // medication.reference points at it and medication.concept stays, so readers of the
-  // code are unaffected. Both are written only when the medicine and a form are present,
-  // since a contained resource that nothing references is invalid (dom-3).
   qr.extension as ext where (url.endsWith('/StructureDefinition/medication-reference')) then {
     ext.value as medCC where ($this is CodeableConcept) -> medReq.medication as med then {
       medCC -> med.concept = medCC "setMedConcept";
-      prescriptionGroup.item as formItem where (linkId = 'formulation' and answer.value.ofType(Coding).exists()) -> med.reference = create('Reference') as medRef then {
-        formItem -> medRef.reference = '#medication' "setMedReference";
-      } "linkContainedMedication";
     } "accessMedication";
-    ext.value as medCode where ($this is CodeableConcept) then {
-      prescriptionGroup.item as formulationItem where (linkId = 'formulation') then {
-        formulationItem.answer first as formAns then {
-          formAns.value as formCoding where ($this is Coding) -> medReq.contained = create('Medication') as containedMed then {
-            formCoding -> containedMed.id = 'medication' "setContainedId";
-            medCode -> containedMed.code = medCode "setContainedCode";
-            formCoding -> containedMed.doseForm = create('CodeableConcept') as formCC then {
-              formCoding -> formCC.coding = formCoding "setFormCoding";
-              formCoding.display as formDisp -> formCC.text = formDisp "setFormText";
-            } "setDoseForm";
-          } "createContainedMedication";
-        } "extractFormulation";
-      } "findFormulation";
-    } "containedMedication";
   } "findMedicationExt";
   
   // Priority
