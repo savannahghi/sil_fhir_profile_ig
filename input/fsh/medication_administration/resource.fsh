@@ -73,10 +73,10 @@ Description: "A dose of a medication actually given to, or deliberately not give
   // Optional: written when the form or its context fixes the route.
   * route 0..1
   * route only SGHICodeableConcept
-  * route from SGHIRouteOfAdministration (required)
+  * route from SGHIMedicationRoutes (required)
   * method only SGHICodeableConcept
   * method from SGHIMethodOfAdministration (extensible)
-  * dose from SGHIDosageUnit (required)
+  * dose from SGHIMedicationDoseUnits (required)
 
 * obeys sghi-mad-completed-has-dosage
 * obeys sghi-mad-not-done-has-reason
