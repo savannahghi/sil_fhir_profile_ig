@@ -1974,6 +1974,7 @@ Description: "How an admission ended. Decides what the exit requires: a transfer
 * include SGHIAdmissionCodeSystem#left-against-medical-advice "Left against medical advice"
 * include SGHIAdmissionCodeSystem#absconded "Absconded"
 * include SGHIAdmissionCodeSystem#deceased "Deceased"
+* include SGHIAdmissionCodeSystem#admission "Admission"
 
 // HL7 covers three of the five. Home with community follow-up and outpatient
 // clinic follow-up have no discharge-disposition concept, so they come from the

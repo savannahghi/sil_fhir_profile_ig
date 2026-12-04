@@ -1578,6 +1578,7 @@ Description: "A code system enumerating the concepts used to request, triage, pl
 * #left-against-medical-advice "Left against medical advice" "The patient chose to leave before the clinician judged them ready, and signed to say so."
 * #absconded "Absconded" "The patient left unobserved. Nobody discharged them, so the record carries the last time they were seen rather than a signature."
 * #deceased "Deceased" "The stay ended in a death. The facts of it live on the record of death."
+* #admission "Admission" "The patient was admitted as an inpatient, so this stay ends and the admission takes over their care."
 
 // Where the patient went, for the two destinations HL7's discharge-disposition
 // has no concept for. The rest of SGHIDischargeDisposition comes from HL7 rather
