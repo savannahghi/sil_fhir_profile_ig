@@ -631,6 +631,7 @@ Description: "A ValueSet defining the possible units of measurement for medicati
 * include SGHIDosageUnitCodeSystem#dr "Drops"
 * include SGHIDosageUnitCodeSystem#puff "Puffs"
 * include SGHIDosageUnitCodeSystem#tab "Tablets"
+* include SGHIDosageUnitCodeSystem#kit "Kits"
 * include $ucum#ug "Micrograms"
 * include $ucum#L "Liters"
 * include $ucum#[iU] "International Units"
