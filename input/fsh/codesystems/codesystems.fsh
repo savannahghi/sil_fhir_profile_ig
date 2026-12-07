@@ -95,6 +95,7 @@ Description: "A code system enumerating the different units of measurement used 
 * #dr "Drops" "Drops (dr) is a unit of volume used to specify the dosage of liquid medications, particularly for eye drops and ear drops."
 * #tab "Tablets" "Tablets (tab) is a unit of count used to specify the dosage of medications in solid form, such as tablets and capsules."
 * #puff "Puffs" "Puffs (puff) is a unit of count used to specify the dosage of inhaled medications, such as those delivered via metered-dose inhalers (MDIs)."
+* #kit "Kits" "Kits (kit) is a unit of count used to specify the dosage of medications supplied as a pack of several items used together, such as a combination therapy pack."
 
 CodeSystem: SGHIDosageFrequencyCodeSystem
 Id: dosage-frequency
