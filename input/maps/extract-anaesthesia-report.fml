@@ -1,0 +1,1155 @@
+/// url = "https://fhir.slade360.co.ke/fhir/StructureMap/ExtractAnaesthesiaReport"
+/// name = "ExtractAnaesthesiaReport"
+/// title = "Anaesthesia Report Extraction"
+/// status = "active"
+/// description = "The anaesthesia report out as: one Procedure for the anaesthesia itself, coded SNOMED administration of anaesthesia, carrying the technique as its category, the anaesthetist and surgeon as its performers, the operation as its reason, what was monitored as the items used and any complication as its own; one Observation per fact about the pre-operative state (haemoglobin, blood group, condition, emergency) and per fact about the technique (intravenous access, the airway, the breathing system, the mode of respiration, the regional block); one Observation per timed chart reading, vital signs and anaesthetic gases alike, each with the reading time as its effective time, because the paper chart is a graph and a graph is a time series; one MedicationAdministration per pre-medication, per drug and per fluid, because those were given rather than ordered; the two durations and the estimated blood loss as Observations; and the recovery arrival time and recovery observations as Observations of their own."
+//
+// GATE: item.where(linkId = 'case').item.answer.value.exists() or item.where(linkId = 'preoperative').item.where(linkId = 'preoperative.premedication' or linkId = 'preoperative.bloodGroupAbo' or linkId = 'preoperative.bloodGroupRh' or linkId = 'preoperative.condition' or linkId = 'preoperative.emergency').answer.value.exists() or item.where(linkId = 'preoperative').item.where(linkId = 'preoperative.haemoglobin').answer.value.ofType(Quantity).exists() or item.where(linkId = 'technique').item.where(linkId = 'technique.intravenousAccess' or linkId = 'technique.intubation' or linkId = 'technique.regional').item.answer.value.exists() or item.where(linkId = 'technique').item.where(linkId = 'technique.breathingSystem' or linkId = 'technique.respiration').answer.value.exists() or item.where(linkId = 'drug').item.where(linkId = 'drug.name').answer.value.exists() or item.where(linkId = 'reading').item.answer.value.ofType(Quantity).exists() or item.where(linkId = 'reading').item.where(linkId = 'reading.bloodPressure').item.answer.value.ofType(Quantity).exists() or item.where(linkId = 'remarks').item.where(linkId = 'remarks.durationOfOperation' or linkId = 'remarks.durationOfAnaesthesia' or linkId = 'remarks.bloodLoss').answer.value.ofType(Quantity).exists() or item.where(linkId = 'remarks').item.where(linkId = 'remarks.fluid').item.where(linkId = 'remarks.fluid.name').answer.value.exists() or item.where(linkId = 'recovery').item.where(linkId = 'recovery.timeIn').answer.value.exists() or item.where(linkId = 'recovery').item.where(linkId = 'recovery.reading').item.answer.value.ofType(Quantity).exists() or item.where(linkId = 'recovery').item.where(linkId = 'recovery.reading').item.where(linkId = 'recovery.reading.bloodPressure').item.answer.value.ofType(Quantity).exists()
+//
+// The extraction gate: a FHIRPath over the QuestionnaireResponse that is
+// true exactly when this map will produce at least one resource. Tooling
+// evaluates it to predict extraction without running the transform; keep it
+// in step with the creation guards below. The monitoring list and the
+// sign-off block are deliberately absent from it: they only decorate the
+// Procedure, and on their own they make no record of an anaesthetic.
+
+uses "http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse" alias QR as source
+uses "http://hl7.org/fhir/StructureDefinition/Bundle" alias Bundle as target
+uses "http://hl7.org/fhir/StructureDefinition/Observation" alias Observation as target
+uses "http://hl7.org/fhir/StructureDefinition/Procedure" alias Procedure as target
+uses "http://hl7.org/fhir/StructureDefinition/MedicationAdministration" alias MedicationAdministration as target
+
+group ExtractAnaesthesiaReport(source qr : QR, target bundle : Bundle) {
+  qr -> bundle.type = 'transaction' "setBundleType";
+
+  // ── The anaesthesia, as a Procedure ─────────────────────────────────────
+  // SNOMED 399097000, administration of anaesthesia, the same code the
+  // anaesthetic record map uses so the two charts read as the same event.
+  // Built once anything in the case block is answered: the date is required
+  // there, so a completed form always carries one, and a form with no case at
+  // all has no anaesthetic to record.
+  //
+  // The performer is the anaesthetist named on the report, not the response's
+  // source: a report is sometimes written up by someone else, and attributing
+  // the anaesthetic to the transcriber would be wrong. The surgeon rides as a
+  // second performer with the surgical function, as the anaesthetic record map
+  // already does, so a consumer sees one shape across both charts.
+  qr.item as g where (linkId = 'case' and item.answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Procedure') as proc then {
+    qr -> proc, entry then BuildProcedureBase(qr, proc, entry) "base";
+    g -> proc.status = 'completed' "status";
+    g -> proc.code as cc then {
+      g -> cc.coding as cg then {
+        g -> cg.system = 'http://snomed.info/sct' "sys";
+        g -> cg.code = '399097000' "cd";
+        g -> cg.display = 'Administration of anaesthesia' "dsp";
+      } "coding";
+    } "code";
+    qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> proc.encounter = e "encounter";
+
+    // The date and time of the operation is the time of the anaesthetic. It
+    // overwrites the authored-time floor BuildProcedureBase lays down.
+    g.item as dt where (linkId = 'case.date' and answer.value.exists()) then {
+      dt.answer first as a then {
+        a.value as t -> proc.occurrence = t "occurrence";
+      } "answer";
+    } "dateRule";
+
+    g.item as an where (linkId = 'case.anaesthetist' and answer.value.exists()) then {
+      an.answer first as a then {
+        a.value as ref where (((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole'))))) -> proc.performer as p then {
+          ref -> p.actor = ref "actor";
+          ref -> p.function as fn then {
+            ref -> fn.coding as fcg then {
+              ref -> fcg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/practitioner-specialty-codesystem' "sys";
+              ref -> fcg.code = 'anaesthesia' "cd";
+            } "coding";
+          } "function";
+        } "performer";
+      } "answer";
+    } "anaesthetistRule";
+
+    // When no anaesthetist is picked from the register, the name written at
+    // the foot of the report stands in as a display-only performer: a
+    // procedure with no performer at all is worse, and the form names one.
+    g where (item.where(linkId = 'case.anaesthetist').answer.value.exists().not()) then {
+      qr.item as sg where (linkId = 'signoff') then {
+        sg.item as it where (linkId = 'signoff.name' and answer.value.exists()) then {
+          it.answer first as a then {
+            a.value as v -> proc.performer as p, p.actor as act, act.display = v "performerFromSignoffName";
+          } "answer";
+        } "signoffNameRule";
+      } "signoffGroup";
+    } "performerFallback";
+
+    g.item as sg where (linkId = 'case.surgeon' and answer.value.exists()) then {
+      sg.answer first as a then {
+        a.value as ref where (((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole'))))) -> proc.performer as p then {
+          ref -> p.actor = ref "actor";
+          ref -> p.function as fn then {
+            ref -> fn.coding as fcg then {
+              ref -> fcg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/practitioner-specialty-codesystem' "sys";
+              ref -> fcg.code = 'general-surgery' "cd";
+            } "coding";
+          } "function";
+        } "performer";
+      } "answer";
+    } "surgeonRule";
+
+    // The operation goes to Procedure.reason: this anaesthetic was given in
+    // order to allow that operation. The diagnosis is a note, as on the
+    // anaesthetic record map. Both are free text; the theatre list is not a
+    // coded catalogue here.
+    g.item as op where (linkId = 'case.operation' and answer.value.exists()) then {
+      op.answer first as a then {
+        a.value as txt -> proc.reason as rsn, rsn.concept as rc, rc.text = txt "reasonText";
+      } "answer";
+    } "operationRule";
+
+    g.item as dx where (linkId = 'case.diagnosis' and answer.value.exists()) then {
+      dx.answer first as a then {
+        a.value as txt -> proc.note as n, n.text = txt "diagnosisNote";
+      } "answer";
+    } "diagnosisRule";
+
+    g.item as wd where (linkId = 'case.ward' and answer.value.exists()) then {
+      wd.answer first as a then {
+        a.value as txt -> proc.note as n, n.text = append('Ward: ', txt) "wardNote";
+      } "answer";
+    } "wardRule";
+
+    // Technique as Procedure.category: it classifies the procedure rather than
+    // being a separate finding about it. The option carries the answer code
+    // itself, so the coding is copied as it is.
+    qr.item as tg where (linkId = 'technique') then {
+      tg.item as it where (linkId = 'technique.type' and answer.value.exists()) then {
+        it.answer first as a then {
+          a.value as cv -> proc.category as cat then {
+            cv -> cat.coding = cv "categoryCoding";
+            cv.display as d -> cat.text = d "categoryText";
+          } "category";
+        } "answer";
+      } "techniqueTypeRule";
+    } "techniqueGroup";
+
+    // What was monitored, as the items used during the procedure. One entry
+    // per box ticked; the list is the form's own and carries no device record.
+    qr.item as mon where (linkId = 'monitoring') then {
+      mon.answer as a then {
+        a.value as cv -> proc.used as u, u.concept as uc then {
+          cv -> uc.coding = cv "usedCoding";
+          cv.display as d -> uc.text = d "usedText";
+        } "used";
+      } "answer";
+    } "monitoringRule";
+
+    // A complication written in the remarks is the procedure's own, as free
+    // text: nothing here guesses at a diagnosis code for it.
+    qr.item as rg where (linkId = 'remarks') then {
+      rg.item as it where (linkId = 'remarks.complication' and answer.value.exists()) then {
+        it.answer first as a then {
+          a.value as txt -> proc.complication as cp, cp.concept as cc, cc.text = txt "complicationText";
+        } "answer";
+      } "complicationRule";
+    } "remarksGroup";
+
+    // The date the anaesthetist signed is when the record was made. It
+    // overwrites the authored-time floor ConformProcedure lays down.
+    qr.item as sg where (linkId = 'signoff') then {
+      sg.item as it where (linkId = 'signoff.date' and answer.value.exists()) then {
+        it.answer first as a then {
+          a.value as d -> proc.recorded = d "recordedFromSignoff";
+        } "answer";
+      } "signoffDateRule";
+    } "signoffGroup";
+  } "anaesthesiaProcedure";
+
+  // ── Weight ──────────────────────────────────────────────────────────────
+  // Guarded on the answer being a Quantity, not merely present: a bare string
+  // in a quantity item fails the rule and would take the whole extraction with
+  // it. Same guard on every quantity below.
+  qr.item as g where (linkId = 'case') then {
+    g.item as it where (linkId = 'case.weight' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetVitalSignsCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '29463-7' "cd";
+          it -> cg.display = 'Body weight' "dsp";
+        } "coding";
+      } "code";
+      it.answer first as a then {
+        a.value as v -> obs.value = v "set";
+      } "answer";
+    } "weightObservation";
+  } "caseGroup";
+
+  // ── The pre-operative state ─────────────────────────────────────────────
+  qr.item as g where (linkId = 'preoperative') then {
+
+    // The pre-medication was given, not ordered, so it is an administration.
+    // The time given overwrites the authored-time floor; the signature on the
+    // paper becomes a note naming who signed for it, because the profile wants
+    // a performer with a reference and a typed name is not one.
+    g.item as pm where (linkId = 'preoperative.premedication' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('MedicationAdministration') as ma then {
+      qr -> ma, entry then BuildMedicationAdministrationBase(qr, ma, entry) "base";
+      pm -> ma.status = 'completed' "status";
+      qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> ma.encounter = e "encounter";
+      pm.answer first as a then {
+        a.value as txt -> ma.medication as med, med.concept as mc, mc.text = txt "medicationText";
+      } "answer";
+      g.item as at where (linkId = 'preoperative.premedicationGivenAt' and answer.value.exists()) then {
+        at.answer first as a then {
+          a.value as t -> ma.occurence = t "occurrence";
+        } "answer";
+      } "givenAtRule";
+      g.item as by where (linkId = 'preoperative.premedicationGivenBy' and answer.value.exists()) then {
+        by.answer first as a then {
+          a.value as v -> ma.note as n, n.text = append('Pre-medication signed for by ', v) "givenByNote";
+        } "answer";
+      } "givenByRule";
+      pm -> ma.note as n, n.text = 'Pre-medication, as recorded on the anaesthesia report' "premedNote";
+    } "premedicationAdministration";
+
+    g.item as it where (linkId = 'preoperative.haemoglobin' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetLaboratoryCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '718-7' "cd";
+          it -> cg.display = 'Hemoglobin [Mass/volume] in Blood' "dsp";
+        } "coding";
+      } "code";
+      it.answer first as a then {
+        a.value as v -> obs.value = v "set";
+      } "answer";
+    } "haemoglobinObservation";
+
+    g.item as it where (linkId = 'preoperative.bloodGroupAbo' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetLaboratoryCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '883-9' "cd";
+          it -> cg.display = 'ABO group [Type] in Blood' "dsp";
+        } "coding";
+      } "code";
+      it -> obs then SetObservationCodedValue(it, obs) "value";
+    } "aboObservation";
+
+    g.item as it where (linkId = 'preoperative.bloodGroupRh' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetLaboratoryCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '10331-7' "cd";
+          it -> cg.display = 'Rh [Type] in Blood' "dsp";
+        } "coding";
+      } "code";
+      it -> obs then SetObservationCodedValue(it, obs) "value";
+    } "rhesusObservation";
+
+    g.item as it where (linkId = 'preoperative.condition' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetExamCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'anaesthesia-preoperative-condition' "cd";
+          it -> cg.display = 'Pre-operative condition' "dsp";
+        } "coding";
+        it -> cc.text = 'Pre-operative condition' "codeText";
+      } "code";
+      it -> obs then SetObservationCodedValue(it, obs) "value";
+    } "conditionObservation";
+
+    // Whether the case was an emergency: a classification of the anaesthetic,
+    // kept as its own boolean finding so a query can ask for emergency cases
+    // without reading the Procedure's category.
+    g.item as it where (linkId = 'preoperative.emergency' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'anaesthesia-emergency-case' "cd";
+          it -> cg.display = 'Emergency case' "dsp";
+        } "coding";
+        it -> cc.text = 'Emergency case' "codeText";
+      } "code";
+      it.answer first as a then {
+        a.value as v -> obs.value = v "set";
+      } "answer";
+    } "emergencyObservation";
+  } "preoperativeGroup";
+
+  // ── The technique ───────────────────────────────────────────────────────
+  // Each block on the right-hand side of the chart is a panel of facts about
+  // how the anaesthetic was given, and extracts as one Observation with a
+  // component per box, so a reader gets the airway in one place rather than
+  // six findings to reassemble.
+  qr.item as tg where (linkId = 'technique') then {
+
+    tg.item as iv where (linkId = 'technique.intravenousAccess' and item.answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      iv -> obs.code as cc then {
+        iv -> cc.coding as cg then {
+          iv -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          iv -> cg.code = 'anaesthesia-intravenous-access' "cd";
+          iv -> cg.display = 'Intravenous access' "dsp";
+        } "coding";
+        iv -> cc.text = 'Intravenous access' "codeText";
+      } "code";
+      iv.item as it where (linkId = 'technique.intravenousAccess.side' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-intravenous-access-side' "cd";
+            it -> cg.display = 'Intravenous access side' "dsp";
+          } "coding";
+          it -> cc.text = 'Intravenous access side' "codeText";
+        } "code";
+        it -> comp then SetComponentCodedValue(it, comp) "value";
+      } "comp_side";
+      iv.item as it where (linkId = 'technique.intravenousAccess.site' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-intravenous-access-site' "cd";
+            it -> cg.display = 'Intravenous access site' "dsp";
+          } "coding";
+          it -> cc.text = 'Intravenous access site' "codeText";
+        } "code";
+        it -> comp then SetComponentCodedValue(it, comp) "value";
+      } "comp_site";
+    } "intravenousAccessObservation";
+
+    tg.item as aw where (linkId = 'technique.intubation' and item.answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      aw -> obs.code as cc then {
+        aw -> cc.coding as cg then {
+          aw -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          aw -> cg.code = 'anaesthesia-airway' "cd";
+          aw -> cg.display = 'Airway and intubation' "dsp";
+        } "coding";
+        aw -> cc.text = 'Airway and intubation' "codeText";
+      } "code";
+      aw.item as it where (linkId = 'technique.intubation.route' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-intubation-route' "cd";
+            it -> cg.display = 'Intubation route' "dsp";
+          } "coding";
+          it -> cc.text = 'Intubation route' "codeText";
+        } "code";
+        it -> comp then SetComponentCodedValue(it, comp) "value";
+      } "comp_route";
+      aw.item as it where (linkId = 'technique.intubation.cuff' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-tube-cuffed' "cd";
+            it -> cg.display = 'Cuffed tube' "dsp";
+          } "coding";
+          it -> cc.text = 'Cuffed tube' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_cuff";
+      aw.item as it where (linkId = 'technique.intubation.pack' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-throat-pack' "cd";
+            it -> cg.display = 'Throat pack' "dsp";
+          } "coding";
+          it -> cc.text = 'Throat pack' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_pack";
+      aw.item as it where (linkId = 'technique.intubation.size' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-tube-size' "cd";
+            it -> cg.display = 'Tube size' "dsp";
+          } "coding";
+          it -> cc.text = 'Tube size' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_size";
+      aw.item as it where (linkId = 'technique.intubation.spray' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-laryngeal-spray' "cd";
+            it -> cg.display = 'Laryngeal spray' "dsp";
+          } "coding";
+          it -> cc.text = 'Laryngeal spray' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_spray";
+      aw.item as it where (linkId = 'technique.intubation.difficulty' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-intubation-difficulty' "cd";
+            it -> cg.display = 'Intubation difficulty' "dsp";
+          } "coding";
+          it -> cc.text = 'Intubation difficulty' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_difficulty";
+    } "airwayObservation";
+
+    tg.item as it where (linkId = 'technique.breathingSystem' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'anaesthesia-breathing-system' "cd";
+          it -> cg.display = 'Breathing system' "dsp";
+        } "coding";
+        it -> cc.text = 'Breathing system' "codeText";
+      } "code";
+      it -> obs then SetObservationCodedValue(it, obs) "value";
+    } "breathingSystemObservation";
+
+    tg.item as it where (linkId = 'technique.respiration' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'anaesthesia-respiration-mode' "cd";
+          it -> cg.display = 'Mode of respiration' "dsp";
+        } "coding";
+        it -> cc.text = 'Mode of respiration' "codeText";
+      } "code";
+      it -> obs then SetObservationCodedValue(it, obs) "value";
+    } "respirationObservation";
+
+    // The regional block. The form prints its effect as three bare letters and
+    // never expands them, so the answer records the letter rather than an
+    // invented meaning, the way the dressing grade does.
+    tg.item as rg where (linkId = 'technique.regional' and item.answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      rg -> obs.code as cc then {
+        rg -> cc.coding as cg then {
+          rg -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          rg -> cg.code = 'anaesthesia-regional-anaesthesia' "cd";
+          rg -> cg.display = 'Local and regional anaesthesia' "dsp";
+        } "coding";
+        rg -> cc.text = 'Local and regional anaesthesia' "codeText";
+      } "code";
+      // More than one may be ticked (a spinal with infiltration of the wound),
+      // so each answer is its own component under the same code.
+      rg.item as it where (linkId = 'technique.regional.type') then {
+        it.answer as a then {
+          a.value as cv -> obs.component as comp then {
+            cv -> comp.code as cc then {
+              cv -> cc.coding as cg then {
+                cv -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+                cv -> cg.code = 'anaesthesia-regional-technique' "cd";
+                cv -> cg.display = 'Regional technique' "dsp";
+              } "coding";
+              cv -> cc.text = 'Regional technique' "codeText";
+            } "code";
+            cv -> comp.value = create('CodeableConcept') as cc then {
+              cv -> cc.coding = cv "valueCoding";
+              cv.display as d -> cc.text = d "valueText";
+            } "codedValue";
+          } "comp_type";
+        } "typeAnswer";
+      } "typeRule";
+      rg.item as it where (linkId = 'technique.regional.position' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-regional-block-position' "cd";
+            it -> cg.display = 'Position for the block' "dsp";
+          } "coding";
+          it -> cc.text = 'Position for the block' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_position";
+      rg.item as it where (linkId = 'technique.regional.site' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-regional-site' "cd";
+            it -> cg.display = 'Site of the block' "dsp";
+          } "coding";
+          it -> cc.text = 'Site of the block' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_site";
+      rg.item as it where (linkId = 'technique.regional.needleSize' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-regional-needle-size' "cd";
+            it -> cg.display = 'Needle size' "dsp";
+          } "coding";
+          it -> cc.text = 'Needle size' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_needle";
+      rg.item as it where (linkId = 'technique.regional.effect' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-regional-effect' "cd";
+            it -> cg.display = 'Effect of the block' "dsp";
+          } "coding";
+          it -> cc.text = 'Effect of the block' "codeText";
+        } "code";
+        it -> comp then SetComponentCodedValue(it, comp) "value";
+      } "comp_effect";
+      rg.item as it where (linkId = 'technique.regional.patientPosition' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-patient-position' "cd";
+            it -> cg.display = 'Patient position' "dsp";
+          } "coding";
+          it -> cc.text = 'Patient position' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_patientPosition";
+      rg.item as it where (linkId = 'technique.regional.level' and answer.value.exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'anaesthesia-regional-level' "cd";
+            it -> cg.display = 'Level of the block' "dsp";
+          } "coding";
+          it -> cc.text = 'Level of the block' "codeText";
+        } "code";
+        it -> comp then SetComponentValue(it, comp) "value";
+      } "comp_level";
+    } "regionalObservation";
+  } "techniqueGroup";
+
+  // ── Drugs given ─────────────────────────────────────────────────────────
+  // MedicationAdministration, not MedicationRequest. These were given, in
+  // theatre, by the anaesthetist; there was no order to fulfil and no pharmacy
+  // in the loop. `status = 'completed'` for the same reason.
+  //
+  // `medication.concept.text` carries the drug name as written. The hospital's
+  // formulary is not coded and a guessed code on an induction agent is a
+  // patient-safety risk, not a data-quality nicety. The time given, when the
+  // row has one, overwrites the authored-time floor.
+  qr.item as g where (linkId = 'drug' and item.where(linkId = 'drug.name').answer.value.exists()) -> bundle.entry as entry, entry.resource = create('MedicationAdministration') as ma then {
+    qr -> ma, entry then BuildMedicationAdministrationBase(qr, ma, entry) "base";
+    g -> ma.status = 'completed' "status";
+    qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> ma.encounter = e "encounter";
+    g.item as it where (linkId = 'drug.name') then {
+      it.answer first as a then {
+        a.value as txt -> ma.medication as med, med.concept as mc, mc.text = txt "medicationText";
+      } "answer";
+    } "drugNameRule";
+    g.item as it where (linkId = 'drug.dose' and answer.value.exists()) then {
+      it.answer first as a then {
+        a.value as txt -> ma.dosage as dos, dos.text = txt "dosageText";
+      } "answer";
+    } "drugDoseRule";
+    g.item as it where (linkId = 'drug.time' and answer.value.exists()) then {
+      it.answer first as a then {
+        a.value as t -> ma.occurence = t "occurrence";
+      } "answer";
+    } "drugTimeRule";
+    g -> ma.note as n, n.text = 'Given during anaesthesia, as recorded on the anaesthesia report' "drugNote";
+  } "drugAdministration";
+
+  // ── The chart readings ──────────────────────────────────────────────────
+  // One Observation per reading, each with the reading's own time as its
+  // effective time. The chart is a graph at five-minute gridlines; collapsing
+  // it into one Observation with forty components would lose the axis the
+  // graph exists for. The vital signs take their LOINC codes; the gases are
+  // therapy settings, not findings about the patient, and take local codes
+  // except the oxygen flow, which LOINC names.
+  qr.item as row where (linkId = 'reading') then {
+    row.item as it where (linkId = 'reading.spo2' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetVitalSignsCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '59408-5' "cd";
+          it -> cg.display = 'Oxygen saturation in Arterial blood by Pulse oximetry' "dsp";
+        } "coding";
+        it -> cc.coding as cg2 then {
+          it -> cg2.system = 'http://loinc.org' "sys";
+          it -> cg2.code = '2708-6' "cd";
+          it -> cg2.display = 'Oxygen saturation in Arterial blood' "dsp";
+        } "codingVitalSigns";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+      row -> obs then SetChartReadingTime(row, obs) "rowTime";
+    } "vital_reading_59408_5";
+
+    row.item as it where (linkId = 'reading.respiratoryRate' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetVitalSignsCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '9279-1' "cd";
+          it -> cg.display = 'Respiratory rate' "dsp";
+        } "coding";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+      row -> obs then SetChartReadingTime(row, obs) "rowTime";
+    } "vital_reading_9279_1";
+
+    row.item as it where (linkId = 'reading.pulse' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetVitalSignsCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '8867-4' "cd";
+          it -> cg.display = 'Heart rate' "dsp";
+        } "coding";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+      row -> obs then SetChartReadingTime(row, obs) "rowTime";
+    } "vital_reading_8867_4";
+
+    row.item as bp where (linkId = 'reading.bloodPressure' and item.answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetVitalSignsCategory(qr, obs) "category";
+      bp -> obs.code as cc then {
+        bp -> cc.coding as cg then {
+          bp -> cg.system = 'http://loinc.org' "sys";
+          bp -> cg.code = '85354-9' "cd";
+          bp -> cg.display = 'Blood pressure panel with all children optional' "dsp";
+        } "coding";
+      } "code";
+      bp -> obs then SetChartBloodPressureComponents(bp, obs) "components";
+      row -> obs then SetChartReadingTime(row, obs) "rowTime";
+    } "bp_reading";
+
+    row.item as it where (linkId = 'reading.oxygen' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetTherapyCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '3151-8' "cd";
+          it -> cg.display = 'Inhaled oxygen flow rate' "dsp";
+        } "coding";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+      row -> obs then SetChartReadingTime(row, obs) "rowTime";
+    } "gas_reading_3151_8";
+
+    row.item as it where (linkId = 'reading.nitrousOxide' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetTherapyCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'anaesthesia-nitrous-oxide-flow' "cd";
+          it -> cg.display = 'Nitrous oxide flow rate' "dsp";
+        } "coding";
+        it -> cc.text = 'Nitrous oxide flow rate' "codeText";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+      row -> obs then SetChartReadingTime(row, obs) "rowTime";
+    } "gas_reading_nitrous_oxide";
+
+    row.item as it where (linkId = 'reading.isoflurane' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetTherapyCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'anaesthesia-isoflurane-concentration' "cd";
+          it -> cg.display = 'Isoflurane concentration' "dsp";
+        } "coding";
+        it -> cc.text = 'Isoflurane concentration' "codeText";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+      row -> obs then SetChartReadingTime(row, obs) "rowTime";
+    } "gas_reading_isoflurane";
+
+    row.item as it where (linkId = 'reading.halothane' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetTherapyCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'anaesthesia-halothane-concentration' "cd";
+          it -> cg.display = 'Halothane concentration' "dsp";
+        } "coding";
+        it -> cc.text = 'Halothane concentration' "codeText";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+      row -> obs then SetChartReadingTime(row, obs) "rowTime";
+    } "gas_reading_halothane";
+  } "readingRows";
+
+  // ── The remarks ─────────────────────────────────────────────────────────
+  qr.item as g where (linkId = 'remarks') then {
+
+    // The anaesthesia duration under LOINC 89874-2, as the anaesthetic record
+    // map does; LOINC has no term for the operation's own duration, so that
+    // one is local.
+    g.item as it where (linkId = 'remarks.durationOfAnaesthesia' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '89874-2' "cd";
+          it -> cg.display = 'Anesthesia duration' "dsp";
+        } "coding";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+    } "anaesthesiaDurationObservation";
+
+    g.item as it where (linkId = 'remarks.durationOfOperation' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'anaesthesia-duration-of-operation' "cd";
+          it -> cg.display = 'Duration of operation' "dsp";
+        } "coding";
+        it -> cc.text = 'Duration of operation' "codeText";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+    } "operationDurationObservation";
+
+    // LOINC 8717-1, the operation note's own term for it. The note says it is
+    // an estimate: the figure drives a transfusion decision and a reader has
+    // to know it was eyeballed, not measured.
+    g.item as it where (linkId = 'remarks.bloodLoss' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'http://loinc.org' "sys";
+          it -> cg.code = '8717-1' "cd";
+          it -> cg.display = 'Surgical operation note estimated blood loss [Volume]' "dsp";
+        } "coding";
+      } "code";
+      it -> obs then SetObservationValue(it, obs) "value";
+      it -> obs.note as n, n.text = 'An estimate made in theatre, not a measured volume.' "estimateNote";
+    } "bloodLossObservation";
+
+    // Each fluid given, as an intravenous administration. The route is stated,
+    // not asked: the line is the fluid given during the anaesthetic.
+    g.item as fl where (linkId = 'remarks.fluid' and item.where(linkId = 'remarks.fluid.name').answer.value.exists()) -> bundle.entry as entry, entry.resource = create('MedicationAdministration') as ma then {
+      qr -> ma, entry then BuildMedicationAdministrationBase(qr, ma, entry) "base";
+      fl -> ma.status = 'completed' "status";
+      qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> ma.encounter = e "encounter";
+      fl.item as it where (linkId = 'remarks.fluid.name') then {
+        it.answer first as a then {
+          a.value as txt -> ma.medication as med, med.concept as mc, mc.text = txt "medicationText";
+        } "answer";
+      } "fluidNameRule";
+      fl.item as it where (linkId = 'remarks.fluid.volume' and answer.value.ofType(Quantity).exists()) then {
+        it.answer first as a then {
+          a.value as v -> ma.dosage as dos, dos.dose = v "dosageVolume";
+        } "answer";
+      } "fluidVolumeRule";
+      fl -> ma.dosage as dos, dos.route as rt then {
+        fl -> rt.coding as cg then {
+          fl -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/route-of-administration' "sys";
+          fl -> cg.code = 'iv' "cd";
+          fl -> cg.display = 'Intravenous' "dsp";
+        } "coding";
+      } "fluidRoute";
+      fl -> ma.note as n, n.text = 'Intravenous fluid given during anaesthesia' "fluidNote";
+    } "fluidAdministration";
+  } "remarksGroup";
+
+  // ── Recovery ────────────────────────────────────────────────────────────
+  // The arrival time in recovery is a fact in its own right -- it is what the
+  // recovery observations are measured against -- so it is kept as an
+  // Observation rather than folded into the Procedure's period, which the
+  // form never states the start of.
+  qr.item as g where (linkId = 'recovery') then {
+    g.item as it where (linkId = 'recovery.timeIn' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetProcedureCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'anaesthesia-recovery-time-in' "cd";
+          it -> cg.display = 'Time in to recovery' "dsp";
+        } "coding";
+        it -> cc.text = 'Time in to recovery' "codeText";
+      } "code";
+      it.answer first as a then {
+        a.value as v -> obs.value = v "set";
+      } "answer";
+    } "recoveryTimeInObservation";
+
+    // The recovery readings take the same LOINC codes as the chart readings;
+    // the code's text says which side of the recovery door they were taken.
+    g.item as row where (linkId = 'recovery.reading') then {
+      row.item as bp where (linkId = 'recovery.reading.bloodPressure' and item.answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+        qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+        qr -> obs then SetVitalSignsCategory(qr, obs) "category";
+        bp -> obs.code as cc then {
+          bp -> cc.coding as cg then {
+            bp -> cg.system = 'http://loinc.org' "sys";
+            bp -> cg.code = '85354-9' "cd";
+            bp -> cg.display = 'Blood pressure panel with all children optional' "dsp";
+          } "coding";
+        } "code";
+        bp -> obs.code as cc, cc.text = 'Blood pressure in recovery' "codeText";
+        bp -> obs then SetRecoveryBloodPressureComponents(bp, obs) "components";
+        row -> obs then SetRecoveryReadingTime(row, obs) "rowTime";
+      } "bp_recovery";
+
+      row.item as it where (linkId = 'recovery.reading.pulse' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+        qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+        qr -> obs then SetVitalSignsCategory(qr, obs) "category";
+        it -> obs.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'http://loinc.org' "sys";
+            it -> cg.code = '8867-4' "cd";
+            it -> cg.display = 'Heart rate' "dsp";
+          } "coding";
+        } "code";
+        it -> obs.code as cc, cc.text = 'Pulse in recovery' "codeText";
+        it -> obs then SetObservationValue(it, obs) "value";
+        row -> obs then SetRecoveryReadingTime(row, obs) "rowTime";
+      } "vital_recovery_8867_4";
+
+      row.item as it where (linkId = 'recovery.reading.respiratoryRate' and answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+        qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+        qr -> obs then SetVitalSignsCategory(qr, obs) "category";
+        it -> obs.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'http://loinc.org' "sys";
+            it -> cg.code = '9279-1' "cd";
+            it -> cg.display = 'Respiratory rate' "dsp";
+          } "coding";
+        } "code";
+        it -> obs.code as cc, cc.text = 'Respiratory rate in recovery' "codeText";
+        it -> obs then SetObservationValue(it, obs) "value";
+        row -> obs then SetRecoveryReadingTime(row, obs) "rowTime";
+      } "vital_recovery_9279_1";
+    } "recoveryRows";
+  } "recoveryGroup";
+}
+
+// ── Codes, values and row times ──────────────────────────────────────────────
+
+// The two answer shapes a value can carry. Both read the answer through the
+// untyped `.value` accessor: reading `valueCoding` or `valueQuantity` by its
+// typed property name fails at transform time on HAPI R5 with "Attempt to read
+// invalid property ... on QuestionnaireResponse.item.answer".
+group SetObservationCodedValue(source it, target obs : Observation) {
+  it.answer first as a then {
+    a.value as cv -> obs.value = create('CodeableConcept') as cc then {
+      cv -> cc.coding = cv "valueCoding";
+      cv.display as d -> cc.text = d "valueText";
+    } "codedValue";
+  } "observationAnswer";
+}
+
+group SetObservationValue(source it, target obs : Observation) {
+  it.answer first as a then {
+    a.value as v -> obs.value = v "plainValue";
+  } "observationAnswer";
+}
+
+group SetComponentCodedValue(source it, target comp) {
+  it.answer first as a then {
+    a.value as cv -> comp.value = create('CodeableConcept') as cc then {
+      cv -> cc.coding = cv "valueCoding";
+      cv.display as d -> cc.text = d "valueText";
+    } "codedValue";
+  } "componentAnswer";
+}
+
+group SetComponentValue(source it, target comp) {
+  it.answer first as a then {
+    a.value as v -> comp.value = v "plainValue";
+  } "componentAnswer";
+}
+
+group SetChartBloodPressureComponents(source bp, target obs : Observation) {
+  bp.item as sbp where (linkId = 'reading.bloodPressure.systolic' and answer.value.ofType(Quantity).exists()) -> obs.component as comp then {
+    sbp -> comp.code as cc then {
+      sbp -> cc.coding as cg then {
+        sbp -> cg.system = 'http://loinc.org' "sys";
+        sbp -> cg.code = '8480-6' "cd";
+        sbp -> cg.display = 'Systolic blood pressure' "dsp";
+      } "coding";
+    } "code";
+    sbp -> comp then SetComponentValue(sbp, comp) "value";
+  } "comp_8480_6";
+  bp.item as dbp where (linkId = 'reading.bloodPressure.diastolic' and answer.value.ofType(Quantity).exists()) -> obs.component as comp then {
+    dbp -> comp.code as cc then {
+      dbp -> cc.coding as cg then {
+        dbp -> cg.system = 'http://loinc.org' "sys";
+        dbp -> cg.code = '8462-4' "cd";
+        dbp -> cg.display = 'Diastolic blood pressure' "dsp";
+      } "coding";
+    } "code";
+    dbp -> comp then SetComponentValue(dbp, comp) "value";
+  } "comp_8462_4";
+}
+
+group SetRecoveryBloodPressureComponents(source bp, target obs : Observation) {
+  bp.item as sbp where (linkId = 'recovery.reading.bloodPressure.systolic' and answer.value.ofType(Quantity).exists()) -> obs.component as comp then {
+    sbp -> comp.code as cc then {
+      sbp -> cc.coding as cg then {
+        sbp -> cg.system = 'http://loinc.org' "sys";
+        sbp -> cg.code = '8480-6' "cd";
+        sbp -> cg.display = 'Systolic blood pressure' "dsp";
+      } "coding";
+    } "code";
+    sbp -> comp then SetComponentValue(sbp, comp) "value";
+  } "comp_8480_6";
+  bp.item as dbp where (linkId = 'recovery.reading.bloodPressure.diastolic' and answer.value.ofType(Quantity).exists()) -> obs.component as comp then {
+    dbp -> comp.code as cc then {
+      dbp -> cc.coding as cg then {
+        dbp -> cg.system = 'http://loinc.org' "sys";
+        dbp -> cg.code = '8462-4' "cd";
+        dbp -> cg.display = 'Diastolic blood pressure' "dsp";
+      } "coding";
+    } "code";
+    dbp -> comp then SetComponentValue(dbp, comp) "value";
+  } "comp_8462_4";
+}
+
+// The row's own timestamp on everything extracted from that row. Guarded on
+// the value being a full date-time with an offset: anything shorter is left
+// alone, and the authored-time floor from ConformObservation then stands. The
+// vital-signs profile allows only dateTime or Period here, never instant.
+group SetChartReadingTime(source row, target obs : Observation) {
+  row.item as it where (linkId = 'reading.time' and answer.value.exists()) then {
+    it.answer first as a then {
+      a.value : dateTime as v where ($this.toString().length() >= 20) -> obs.effective = v "effective";
+    } "answer";
+  } "rowTimeRule";
+}
+
+group SetRecoveryReadingTime(source row, target obs : Observation) {
+  row.item as it where (linkId = 'recovery.reading.time' and answer.value.exists()) then {
+    it.answer first as a then {
+      a.value : dateTime as v where ($this.toString().length() >= 20) -> obs.effective = v "effective";
+    } "answer";
+  } "rowTimeRule";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Shared scaffolding. Repeated in each map rather than imported: the transform
+// engine resolves `imports` against whatever StructureMaps happen to be on the
+// server, and a form that stops extracting because a shared map was not
+// uploaded is a worse failure than a duplicated group.
+//
+// Two notes on what the publisher's StructureMap validator says about this file.
+//
+// Source parameters below are left untyped on purpose. Writing `: Element` makes
+// the validator compare QuestionnaireResponse.item against the literal 'Element'
+// and report them as incompatible with each other, which is noise, not a finding.
+//
+// `evaluate(context, expression)` is flagged as "takes 1 parameter but 2 were
+// found". Leave it. The FML parser in the same jar refuses the one-argument form
+// outright -- it wants a parameter, a comma, then the FHIRPath -- so the
+// publisher is objecting to what its own compiler emits. Two arguments is the
+// only form that compiles, and it is what the R5 transform engine executes.
+// ─────────────────────────────────────────────────────────────────────────────
+
+group BuildObsBase(source qr : QR, target obs : Observation, target entry) {
+  qr -> obs then SetResponseProvenance(qr, obs) "responseProvenance";
+  qr -> obs.id = uuid() then SetObservationFullUrl(obs, entry) "idAndFullUrl";
+
+  qr -> entry.request as request then {
+    qr -> request.method = 'POST' "requestMethod";
+    qr -> request.url = 'Observation' "requestUrl";
+  } "entryRequest";
+
+  qr -> obs.status = 'final' "status";
+  qr.subject as s where (((reference.exists() and (reference.startsWith('Patient/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Patient'))))) -> obs.subject = s "subject";
+  qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> obs.encounter = e "encounter";
+
+  // A stored response's id already reads "QuestionnaireResponse/<id>", so it is
+  // a relative reference as it stands. The hasValue() guard is what stops an
+  // unsaved response -- one posted straight to $extract rather than saved first
+  // -- from writing "QuestionnaireResponse/null" into the record.
+  qr.id as qid where ($this.hasValue()) -> obs.derivedFrom = create('Reference') as ref, ref.reference = qid "linkQuestionnaireResponse";
+  qr -> obs then ConformObservation(qr, obs) "profileConformance";
+}
+
+group SetObservationFullUrl(source obs : Observation, target entry) {
+  obs.id as id -> entry.fullUrl = append('https://fhir.slade360.co.ke/fhir/Observation/', id) "assignFullUrl";
+}
+
+group SetVitalSignsCategory(source qr : QR, target obs : Observation) {
+  qr -> obs.category as cat then {
+    qr -> cat.coding as coding then {
+      qr -> coding.system = 'http://terminology.hl7.org/CodeSystem/observation-category' "categorySystem";
+      qr -> coding.code = 'vital-signs' "categoryCode";
+      qr -> coding.display = 'Vital Signs' "categoryDisplay";
+    } "categoryCoding";
+  } "category";
+}
+
+group SetProcedureCategory(source qr : QR, target obs : Observation) {
+  qr -> obs.category as cat then {
+    qr -> cat.coding as coding then {
+      qr -> coding.system = 'http://terminology.hl7.org/CodeSystem/observation-category' "categorySystem";
+      qr -> coding.code = 'procedure' "categoryCode";
+      qr -> coding.display = 'Procedure' "categoryDisplay";
+    } "categoryCoding";
+  } "category";
+}
+
+group SetLaboratoryCategory(source qr : QR, target obs : Observation) {
+  qr -> obs.category as cat then {
+    qr -> cat.coding as coding then {
+      qr -> coding.system = 'http://terminology.hl7.org/CodeSystem/observation-category' "categorySystem";
+      qr -> coding.code = 'laboratory' "categoryCode";
+      qr -> coding.display = 'Laboratory' "categoryDisplay";
+    } "categoryCoding";
+  } "category";
+}
+
+group SetExamCategory(source qr : QR, target obs : Observation) {
+  qr -> obs.category as cat then {
+    qr -> cat.coding as coding then {
+      qr -> coding.system = 'http://terminology.hl7.org/CodeSystem/observation-category' "categorySystem";
+      qr -> coding.code = 'exam' "categoryCode";
+      qr -> coding.display = 'Exam' "categoryDisplay";
+    } "categoryCoding";
+  } "category";
+}
+
+group SetTherapyCategory(source qr : QR, target obs : Observation) {
+  qr -> obs.category as cat then {
+    qr -> cat.coding as coding then {
+      qr -> coding.system = 'http://terminology.hl7.org/CodeSystem/observation-category' "categorySystem";
+      qr -> coding.code = 'therapy' "categoryCode";
+      qr -> coding.display = 'Therapy' "categoryDisplay";
+    } "categoryCoding";
+  } "category";
+}
+
+group BuildProcedureBase(source qr : QR, target r : Procedure, target entry) {
+  qr -> r then SetResponseProvenance(qr, r) "responseProvenance";
+  qr -> r.id = uuid() then SetProcedureFullUrl(r, entry) "idAndFullUrl";
+  qr -> entry.request as request then {
+    qr -> request.method = 'POST' "requestMethod";
+    qr -> request.url = 'Procedure' "requestUrl";
+  } "entryRequest";
+
+  // The response's own time, as a floor, the way BuildObsBase does it. A rule
+  // that reads a time off the form overwrites this; without it a procedure whose
+  // date column was taken off on review has no time at all, and a procedure with
+  // no time cannot be ordered against the rest of the admission.
+  qr.authored as t -> r.occurrence = t "occurrenceFallback";
+  qr.subject as s where (((reference.exists() and (reference.startsWith('Patient/') or reference.startsWith('Practitioner/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/Practitioner'))))) -> r.subject = s "subject";
+  qr -> r then ConformProcedure(qr, r) "profileConformance";
+}
+
+group SetProcedureFullUrl(source r : Procedure, target entry) {
+  r.id as id -> entry.fullUrl = append('https://fhir.slade360.co.ke/fhir/Procedure/', id) "assignFullUrl";
+}
+
+group BuildMedicationAdministrationBase(source qr : QR, target r : MedicationAdministration, target entry) {
+  qr -> r then SetResponseProvenance(qr, r) "responseProvenance";
+  qr -> r.id = uuid() then SetMedicationAdministrationFullUrl(r, entry) "idAndFullUrl";
+  qr -> entry.request as request then {
+    qr -> request.method = 'POST' "requestMethod";
+    qr -> request.url = 'MedicationAdministration' "requestUrl";
+  } "entryRequest";
+  qr.subject as s where (((reference.exists() and (reference.startsWith('Patient/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Patient'))))) -> r.subject = s "subject";
+
+  // The response's own time, as a floor. A row that names the time it was given
+  // overwrites this; a form whose time column was taken off on review would
+  // otherwise produce an administration with no time at all, which is not a
+  // record of an administration. Same fallback BuildObsBase already applies.
+  qr.authored as t -> r.occurence = t "occurrenceFallback";
+  qr -> r then ConformMedicationAdministration(qr, r) "profileConformance";
+}
+
+group SetMedicationAdministrationFullUrl(source r : MedicationAdministration, target entry) {
+  r.id as id -> entry.fullUrl = append('https://fhir.slade360.co.ke/fhir/MedicationAdministration/', id) "assignFullUrl";
+}
+
+// ── Provenance and tenancy ───────────────────────────────────────────────────
+//
+// Two tags on everything this map creates. The first says which questionnaire
+// produced it, so a form that reopens mid-admission recalls its own earlier
+// entries and not another form's. The second copies the tenant tags off the
+// response, because nothing else on the path puts them there. The response's
+// identifier is copied the same way.
+//
+// The code is the form's document type, not the questionnaire's id: every
+// environment mints its own ids, and there is only one set of maps, so an id
+// here would tie the tag to whichever environment stamped it.
+// ── Provenance and tenancy ───────────────────────────────────────────────────
+
+group SetResponseProvenance(source qr : QR, target r) {
+  qr -> r.meta as m then {
+    qr -> m.tag as t then {
+      qr -> t.system = 'http://slade360edi.com/questionnaire-provenance' "provenanceSystem";
+      qr -> t.code = 'anaesthesia-report' "provenanceCode";
+      qr -> t.display = 'Anaesthesia report' "provenanceDisplay";
+    } "provenanceTag";
+  } "provenanceMeta";
+
+  // Every tag the response carries, onto the resource. `meta` is 0..1, so this
+  // lands on the same meta the rule above created rather than a second one.
+  qr.meta as qm then {
+    qm.tag as qt -> r.meta as m, m.tag = qt "copyTag";
+  } "tenantTags";
+
+  // The response's identifiers, as they are. Every profile wants one, and it is
+  // the response's to give: nothing here mints one, so a response without an
+  // identifier extracts resources without one. One whose assigner is not of a
+  // type the profiles allow there is left behind whole, not altered.
+  qr.identifier as qid where (assigner.empty() or assigner.where(((reference.exists() and (reference.startsWith('Organization/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization'))))).exists()) -> r.identifier = qid "identifier";
+}
+
+// ── Conformance to the IG profiles ───────────────────────────────────────────
+//
+// What the IG's profiles require that the response itself can supply. Called at
+// the end of each base group. The encounter and every who-element are the
+// response's own; see mapmeta.py for what is and is not here.
+// ── Conformance to the IG profiles ───────────────────────────────────────────
+
+group ConformObservation(source qr : QR, target r) {
+  qr.authored as t where ($this.toString().length() >= 20) -> r.issued = cast(t, 'instant') "issued";
+  qr.authored as t -> r.effective = t "effective";
+  qr.author as au where (((reference.exists() and (reference.startsWith('Organization/') or reference.startsWith('Patient/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/Patient'))))) -> r.performer = au "performerFromAuthor";
+  qr where (author.where(((reference.exists() and (reference.startsWith('Organization/') or reference.startsWith('Patient/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/Patient'))))).exists().not()) then {
+    qr.source as src where (((reference.exists() and (reference.startsWith('Organization/') or reference.startsWith('Patient/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/Patient'))))) -> r.performer = src "performerFromSource";
+  } "performerFallback";
+}
+
+group ConformProcedure(source qr : QR, target r) {
+  qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> r.encounter = e "encounter";
+  qr.authored as t -> r.recorded = t "recorded";
+  qr.author as au where (((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole'))))) -> r.recorder = au "recorderFromAuthor";
+  qr where (author.where(((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole'))))).exists().not()) then {
+    qr.source as src where (((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole'))))) -> r.recorder = src "recorderFromSource";
+  } "recorderFallback";
+}
+
+group ConformMedicationAdministration(source qr : QR, target r) {
+  qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> r.encounter = e "encounter";
+  qr.author as au where (((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/') or reference.startsWith('Patient/') or reference.startsWith('RelatedPerson/') or reference.startsWith('Device/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole') or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/RelatedPerson') or ('/' + type).endsWith('/Device'))))) -> r.performer as p, p.actor = create('CodeableReference') as cr, cr.reference = au "performerFromAuthor";
+  qr where (author.where(((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/') or reference.startsWith('Patient/') or reference.startsWith('RelatedPerson/') or reference.startsWith('Device/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole') or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/RelatedPerson') or ('/' + type).endsWith('/Device'))))).exists().not()) then {
+    qr.source as src where (((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/') or reference.startsWith('Patient/') or reference.startsWith('RelatedPerson/') or reference.startsWith('Device/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole') or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/RelatedPerson') or ('/' + type).endsWith('/Device'))))) -> r.performer as p, p.actor = create('CodeableReference') as cr, cr.reference = src "performerFromSource";
+  } "performerFallback";
+}
