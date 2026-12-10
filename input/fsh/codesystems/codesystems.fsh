@@ -414,6 +414,7 @@ Description: "A code system enumerating the different visit types used across SG
 * #chronic-care-dm-htn "Chronic Care (DM/HTN)" "A visit for the ongoing management of chronic conditions such as diabetes mellitus (DM) and hypertension (HTN)."
 * #nutrition "Nutrition" "A visit for nutrition assessment, counseling, or support services."
 * #otc-prescription "OTC/Prescription" "A visit for the provision of over-the-counter (OTC) or prescription medications."
+* #otc "OTC visit" "A visit to buy over-the-counter (OTC) medicines or supplies without a prescription or a clinical consultation."
 * #first-aid-emergency "First Aid and Emergency" "A visit for first aid and emergency care services."
 * #healthy-schools "Healthy Schools" "A visit provided as part of a school health program promoting the health and wellbeing of students."
 * #healthy-factories "Healthy Factories" "A visit provided as part of an occupational or workplace health program promoting the health and wellbeing of workers."
