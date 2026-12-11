@@ -2,7 +2,7 @@
 /// name = "ExtractDischargeClearancePatientEducation"
 /// title = "Discharge Clearance: Patient Education Extraction"
 /// status = "active"
-/// description = "Turns the record of what the patient and their family were told into three survey Observations: the danger signs explained, who was briefed alongside the patient, and whether the take-home medicines were gone through. 
+/// description = "Turns the record of what the patient and their family were told into two survey Observations: the danger signs explained, and who was briefed alongside the patient. Who the take-home medicines were explained to moved to the ward clearance, which records it with the issuing, so this map no longer reads that question. 
 Communication would be the truer resource for a briefing, and this IG has no Communication profile and no map that creates one, so the briefing is recorded as an assertion that it happened rather than as the message itself.
 Name and relationship ride on one Observation as value and component, the way a blood pressure carries systolic and diastolic, rather than minting a RelatedPerson per discharge for a relative the record may already know. The follow-up arrangement rides as a note: the discharge note already raises a ServiceRequest for the follow-up it arranges, and a second request from here would leave one patient with two."
 
@@ -76,24 +76,6 @@ group ExtractDischargeClearancePatientEducation(source qr : QR, target bundle : 
       } "kinObs";
     } "kinAnswer";
   } "kinRule";
-
-  // linkId 331980677989 — "Take-home medicines explained"
-  qr.item as it where (linkId = '331980677989' and answer.value.exists()) then {
-    it.answer first as a then {
-      a -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
-        qr -> obs then CopyResponseTags(qr, obs) "responseTags";
-        qr -> obs, entry then BuildClearanceObs(qr, obs, entry) "medicinesBase";
-        qr -> obs.code as medicinesCodeCc then {
-          qr -> medicinesCodeCc.coding as medicinesCodeCoding then {
-            qr -> medicinesCodeCoding.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/inpatient-clinical-concept-codesystem' "medicinesCodeSystem";
-            qr -> medicinesCodeCoding.code = 'medicines-explained-at-discharge' "medicinesCodeCode";
-            qr -> medicinesCodeCoding.display = 'Take-home medicines explained at discharge' "medicinesCodeDisplay";
-          } "medicinesCodeCodingRule";
-        } "medicinesCode";
-        a -> obs then SetCodedValue(a, obs) "medicinesValue";
-      } "medicinesObs";
-    } "medicinesAnswer";
-  } "medicinesRule";
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

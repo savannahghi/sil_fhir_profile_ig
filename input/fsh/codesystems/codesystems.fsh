@@ -1562,6 +1562,13 @@ Description: "A code system enumerating the concepts used to request, triage, pl
 * #explained-to-both "Explained to both" "The medicines were gone through with the patient and the next of kin together."
 * #not-explained "Not explained" "Nobody was taken through the medicines. A stated answer rather than a blank, because a blank reads as an oversight and this may be a decision."
 
+// Discharge clearance, ward. Which take-home medicines left the ward. A stated
+// answer for nothing prescribed, so a blank is never read as nothing issued.
+* #all-issued "All issued" "Every take-home medicine prescribed left the ward with the patient."
+* #some-issued "Some issued" "Part of what was prescribed was issued; the note says what was not and why."
+* #none-issued "None issued" "Medicines were prescribed and none were issued, for example none in stock."
+* #no-take-home-prescribed "No take-home medicines prescribed" "Nothing was prescribed to take home, so there was nothing to issue."
+
 // Discharge clearance, financial. How the account was dealt with, and never a
 // balance: the figure belongs to billing, and one restated here would be signed
 // against as though this were the authority for it.
@@ -2012,6 +2019,11 @@ Description: "The concepts the inpatient notes and assessments record that no LO
 * #next-of-kin-briefed "Next of kin briefed at discharge" "The person briefed alongside the patient, named as the ward wrote them down. Their relationship rides as a component rather than a second Observation, because a name and what that person is to the patient are two halves of one fact."
 * #relationship-to-patient "Relationship to the patient" "What the person briefed alongside the patient is to them. Names the Observation.component that carries it; the answer comes from SGHINextOfKinRelationship."
 * #medicines-explained-at-discharge "Take-home medicines explained at discharge" "Who had the take-home medicines gone through with them, including nobody, which is a fact worth stating rather than a blank. Answered from SGHIDischargeEducationRecipient."
+
+// The ward clearance. What left the ward, and who it was handed to and gone
+// through with, as one Observation and its component.
+* #take-home-medicines-issued "Take-home medicines issued at discharge" "Whether the take-home medicines left the ward with the patient. Answered from SGHIDischargeMedicinesIssued."
+* #issued-to "Issued and explained to" "Who the take-home medicines were handed to and gone through with. Names the Observation.component that carries it; the answer comes from SGHIDischargeEducationRecipient."
 
 // The financial clearance. A Task is the truer resource for work still to be
 // done, and this clearance is born completed, so it follows the other two and

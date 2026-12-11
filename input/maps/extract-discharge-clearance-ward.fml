@@ -1,0 +1,164 @@
+/// url = "https://fhir.slade360.co.ke/fhir/StructureMap/ExtractDischargeClearanceWard"
+/// name = "ExtractDischargeClearanceWard"
+/// title = "Discharge Clearance: Ward Extraction"
+/// status = "active"
+/// description = "Turns the ward clearance into one survey Observation: which take-home medicines left the ward, with who they were issued and explained to as a component and the nurse's note as a note. The nurse who hands the medicines over is the one who goes through them, so the two answers are one fact, as the next of kin's name and relationship are on the patient education clearance. The clearance must be signed before the patient leaves; Advantage enforces that, not this map."
+//
+// Template linkIds (the "Ward clearance" Questionnaire must use these):
+//   604218853317  medicines_issued     coding  discharge-medicines-issued        required
+//   915370246182  medicines_issued_to  coding  discharge-education-recipient     required
+//   238861904475  issue_note           text                                      optional
+//   771402638590  signed_by            string  (not extracted)                   required
+
+uses "http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse" alias QR as source
+uses "http://hl7.org/fhir/StructureDefinition/Bundle" alias Bundle as target
+uses "http://hl7.org/fhir/StructureDefinition/Observation" alias Observation as target
+
+group ExtractDischargeClearanceWard(source qr : QR, target bundle : Bundle) {
+  qr -> bundle.type = 'transaction' "setBundleType";
+
+  // linkId 604218853317 — "Take-home medicines issued", with linkId
+  // 915370246182 — "Issued and explained to" — as its component and
+  // linkId 238861904475 — "Notes" — as its note.
+  qr.item as it where (linkId = '604218853317' and answer.value.exists()) then {
+    it.answer first as a then {
+      a -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+        qr -> obs then CopyResponseTags(qr, obs) "responseTags";
+        qr -> obs, entry then BuildClearanceObs(qr, obs, entry) "issuedBase";
+        qr -> obs.code as issuedCodeCc then {
+          qr -> issuedCodeCc.coding as issuedCodeCoding then {
+            qr -> issuedCodeCoding.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/inpatient-clinical-concept-codesystem' "issuedCodeSystem";
+            qr -> issuedCodeCoding.code = 'take-home-medicines-issued' "issuedCodeCode";
+            qr -> issuedCodeCoding.display = 'Take-home medicines issued at discharge' "issuedCodeDisplay";
+          } "issuedCodeCodingRule";
+        } "issuedCode";
+        a -> obs then SetCodedValue(a, obs) "issuedValue";
+
+        qr.item as itTo where (linkId = '915370246182' and answer.value.exists()) then {
+          itTo.answer first as aTo -> obs.component as comp then {
+            aTo -> comp.code as toCodeCc then {
+              aTo -> toCodeCc.coding as toCodeCoding then {
+                aTo -> toCodeCoding.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/inpatient-clinical-concept-codesystem' "toCodeSystem";
+                aTo -> toCodeCoding.code = 'issued-to' "toCodeCode";
+                aTo -> toCodeCoding.display = 'Issued and explained to' "toCodeDisplay";
+              } "toCodeCodingRule";
+            } "toCode";
+            aTo.value as cv -> comp.value = create('CodeableConcept') as concept then {
+              cv -> concept.coding = cv "toCoding";
+              cv.display as d -> concept.text = d "toText";
+            } "toValue";
+          } "toComponent";
+        } "toRule";
+
+        qr.item as itNote where (linkId = '238861904475' and answer.value.exists()) then {
+          itNote.answer first as aNote then {
+            aNote.value as nv -> obs.note as note then {
+              nv -> note.text = nv "issueNoteText";
+              qr.authored as t -> note.time = t "issueNoteTime";
+            } "issueNote";
+          } "issueNoteAnswer";
+        } "issueNoteRule";
+      } "issuedObs";
+    } "issuedAnswer";
+  } "issuedRule";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Shared scaffolding. Repeated in each clearance map rather than imported: the
+// transform engine resolves `imports` against whatever StructureMaps happen to
+// be on the server, and a clearance that stops extracting because a shared map
+// was not uploaded is a worse failure than a duplicated group.
+//
+// Source parameters are left untyped on purpose. Writing `: Element` makes the
+// publisher's StructureMap validator compare QuestionnaireResponse.item against
+// the literal 'Element' and report them as incompatible, which is noise.
+// ─────────────────────────────────────────────────────────────────────────────
+
+group BuildClearanceObs(source qr : QR, target obs : Observation, target entry) {
+  qr -> obs.id = uuid() then SetObservationFullUrl(obs, entry) "idAndFullUrl";
+
+  qr -> entry.request as request then {
+    qr -> request.method = 'POST' "requestMethod";
+    qr -> request.url = 'Observation' "requestUrl";
+  } "entryRequest";
+
+  qr -> obs.status = 'final' "status";
+  qr -> obs.category as categoryCc then {
+    qr -> categoryCc.coding as categoryCoding then {
+      qr -> categoryCoding.system = 'http://terminology.hl7.org/CodeSystem/observation-category' "categorySystem";
+      qr -> categoryCoding.code = 'survey' "categoryCode";
+      qr -> categoryCoding.display = 'Survey' "categoryDisplay";
+    } "categoryCodingRule";
+  } "category";
+
+  qr.subject as s where (((reference.exists() and (reference.startsWith('Patient/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Patient'))))) -> obs.subject = s "subject";
+  qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> obs.encounter = e "encounter";
+
+  // `effective`, not `effectiveInstant`: the R5 transform engine writes choice
+  // elements by their base name and rejects the typed form.
+  //
+  // Advantage stamps `authored` when the clearances are submitted, not when each
+  // was signed, so a clearance signed at two in the morning and submitted at the
+  // handover carries the handover time. Sending the signature time on the
+  // response would fix it at the source; there is nothing on the response for a
+  // map to read it from.
+  qr.authored as t -> obs.effective = t "effective";
+  qr.authored as t where ($this.toString().length() >= 20) -> obs.issued = cast(t, 'instant') "issued";
+
+  // The facility, not the person who signed: SGHIObservation admits only an
+  // Organization or a Patient as performer, and the form's signature is a typed
+  // name that resolves to neither.
+  qr.source as src where (((reference.exists() and (reference.startsWith('Organization/') or reference.startsWith('Patient/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/Patient'))))) -> obs.performer = create('Reference') as perf then {
+    src.reference as ref -> perf.reference = ref "performerRef";
+    src.display as disp -> perf.display = disp "performerDisplay";
+  } "performer";
+
+  // One identifier per resource. Copying the response's own would give every
+  // Observation from a single form the same business identity.
+  qr -> obs.identifier as ident then {
+    qr -> ident.use = 'official' "identifierUse";
+    qr -> ident.type as identifierTypeCc then {
+      qr -> identifierTypeCc.coding as identifierTypeCoding then {
+        qr -> identifierTypeCoding.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/default-identifier-codesystem' "identifierTypeSystem";
+        qr -> identifierTypeCoding.code = 'default-id' "identifierTypeCode";
+        qr -> identifierTypeCoding.display = 'Default Resource Identifier' "identifierTypeDisplay";
+      } "identifierTypeCodingRule";
+    } "identifierType";
+    qr -> ident.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/default-identifier-codesystem' "identifierSystem";
+    qr -> ident.value = uuid() "identifierValue";
+    qr.source as src where (((reference.exists() and (reference.startsWith('Organization/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization'))))) -> ident.assigner = src "identifierAssigner";
+  } "identifier";
+
+  // No append: under this engine `qr.id` already resolves to the type-qualified
+  // relative reference, so prefixing it again produces a reference to nothing.
+  qr -> obs.derivedFrom = create('Reference') as ref then {
+    qr.id as qid -> ref.reference = qid "derivedFromRef";
+  } "linkQuestionnaireResponse";
+}
+
+group SetCodedValue(source a, target obs : Observation) {
+  a.value as cv -> obs.value = create('CodeableConcept') as concept then {
+    cv -> concept.coding = cv "valueCoding";
+    cv.display as d -> concept.text = d "valueText";
+  } "codedValue";
+}
+
+group SetObservationFullUrl(source obs : Observation, target entry) {
+  obs.id as id -> entry.fullUrl = append(
+    'https://fhir.slade360.co.ke/fhir/Observation/',
+    id
+  ) "assignFullUrl";
+}
+
+// ── Tenancy ──────────────────────────────────────────────────────────────────
+//
+// Whose this is. The platform says which tenant a response belongs to with a
+// tag on the response, and every tag the response carries is copied onto
+// everything this map creates, as it is. Copied rather than named here, so the
+// map never has to know which tenant it is running for, nor which system the
+// tag is under: that system has moved more than once.
+group CopyResponseTags(source qr : QR, target r) {
+  qr.meta as qm then {
+    qm.tag as qt -> r.meta as m, m.tag = qt "copyTag";
+  } "tenantTags";
+}
