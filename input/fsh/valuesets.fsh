@@ -1950,6 +1950,17 @@ Description: "Who had the take-home medicines explained to them. Recorded on the
 * include SGHIAdmissionCodeSystem#explained-to-both "Explained to both"
 * include SGHIAdmissionCodeSystem#not-explained "Not explained"
 
+ValueSet: SGHIDischargeMedicinesIssued
+Id: discharge-medicines-issued
+Title: "SGHI Discharge Medicines Issued"
+Description: "Which take-home medicines left the ward. Recorded on the ward clearance. Includes a code for nothing having been prescribed, so a blank is never read as nothing issued."
+* ^status = #active
+* ^experimental = false
+* include SGHIAdmissionCodeSystem#all-issued "All issued"
+* include SGHIAdmissionCodeSystem#some-issued "Some issued"
+* include SGHIAdmissionCodeSystem#none-issued "None issued"
+* include SGHIAdmissionCodeSystem#no-take-home-prescribed "No take-home medicines prescribed"
+
 ValueSet: SGHIAccountSettlement
 Id: discharge-account-settlement
 Title: "SGHI Discharge Account Settlement"
