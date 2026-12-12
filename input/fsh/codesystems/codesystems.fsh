@@ -806,6 +806,7 @@ Description: "A custom CodeSystem defining different forms in which medications 
 * #lyophilized-powder-for-injection "Lyophilized Powder for Injection"
 * #implant "Implant"
 * #depot-injection "Depot Injection"
+* #injection "Injection"
 * #puff "Puff"
 * #inhaler-mdi "Inhaler (MDI)"
 * #dry-powder-inhaler-dpi "Dry Powder Inhaler (DPI)"
