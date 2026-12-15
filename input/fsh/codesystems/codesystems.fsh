@@ -1347,7 +1347,8 @@ Description: "A code system enumerating the concepts used to request, triage, pl
 * #maternity "Maternity" "An admission for labour, delivery or antenatal care."
 * #newborn "Newborn" "An admission of a baby born in, or brought in with, the mother whose stay it attaches to."
 * #day-case "Day case" "An admission expected to be admitted and discharged the same day."
-* #mental-health "MENTAL_HEALTH" "An admission to a psychiatric or mental health unit, whether voluntary or under a mental health order."
+* #mental-health "Mental Health" "An admission to a psychiatric or mental health unit, whether voluntary or under a mental health order."
+* #general-admission "General admission" "An admission that does not fit any of the other categories, such as a patient admitted for observation or monitoring."
 
 // Admission source — only the two HL7's admit-source has no concept for.
 * #inter-ward-transfer "Inter-ward transfer" "The patient came from another ward within this facility."

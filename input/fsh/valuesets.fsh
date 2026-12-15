@@ -1497,7 +1497,7 @@ Description: "The admission types that can be requested from a consultation."
 * include SGHIAdmissionCodeSystem#emergency "Emergency"
 * include SGHIAdmissionCodeSystem#elective "Elective"
 * include SGHIAdmissionCodeSystem#maternity "Maternity"
-* include SGHIAdmissionCodeSystem#mental-health "MENTAL_HEALTH"
+* include SGHIAdmissionCodeSystem#mental-health "Mental Health"
 
 // HL7 covers three of the five. Inter-ward transfer and direct admission have no
 // admit-source concept, so they come from the SGHI system alongside them.
