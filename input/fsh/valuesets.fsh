@@ -1483,7 +1483,8 @@ Description: "The kind of admission being requested. Changing it on an in-flight
 * include SGHIAdmissionCodeSystem#maternity "Maternity"
 * include SGHIAdmissionCodeSystem#newborn "Newborn"
 * include SGHIAdmissionCodeSystem#day-case "Day case"
-* include SGHIAdmissionCodeSystem#mental-health "MENTAL_HEALTH"
+* include SGHIAdmissionCodeSystem#mental-health "Mental Health"
+* include SGHIAdmissionCodeSystem#general-admission "General Admission"
 
 // The subset a consultation can raise. A consultation cannot originate a
 // transfer in, a newborn or a day case, so those three are withheld here.
