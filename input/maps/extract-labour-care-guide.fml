@@ -2,7 +2,7 @@
 /// name = "ExtractLabourCareGuide"
 /// title = "Labour Care Guide Extraction"
 /// status = "active"
-/// description = "One Observation per answer, coded like the labour-care-guide flowsheet row it is charted on. Labour details come out once, the diagnosis of active labour and the birth at the time they happened (the first is what opens the chart); every assessment comes out at its own time. The fetal heart rate carries the guide's alert as its interpretation, and the woman's vital signs are categorised as vital signs."
+/// description = "One Observation per answer, coded like the labour-care-guide flowsheet row it is charted on. Labour details come out once, the diagnosis of active labour and the birth at the time they happened (the first is what opens the chart); every assessment comes out at its own time. Every reading on a row the guide alerts on carries the guide's alert as its interpretation, one level only: H or L for a number past its alert, A for an alerting mark, N otherwise. The woman's vital signs are categorised as vital signs."
 
 uses "http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse" alias QR as source
 uses "http://hl7.org/fhir/StructureDefinition/Bundle" alias Bundle as target
@@ -159,6 +159,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('N'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('N'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_companion";
 
@@ -178,6 +185,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('N'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('N'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_pain_relief";
 
@@ -197,6 +211,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('N'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('N'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_oral_fluid";
 
@@ -216,6 +237,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('SP'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('SP'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_posture";
 
@@ -274,6 +302,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('L'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('L'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_fhr_deceleration";
 
@@ -293,6 +328,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('M+++' | 'B'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('M+++' | 'B'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_amniotic_fluid";
 
@@ -312,6 +354,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('P' | 'T'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('P' | 'T'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_fetal_position";
 
@@ -331,6 +380,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('+++'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('+++'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_caput";
 
@@ -350,6 +406,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('+++'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('+++'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_moulding";
 
@@ -367,6 +430,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
       it.answer first as a then {
         a.value as v -> obs.value = v "value";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Quantity).value < 60, 'L', iif(answer.value.ofType(Quantity).value >= 120, 'H', 'N'))) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Quantity).value < 60, 'Low', iif(answer.value.ofType(Quantity).value >= 120, 'High', 'Normal'))) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_pulse";
 
@@ -383,6 +453,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
       it.answer first as a then {
         a.value as v -> obs.value = v "value";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Quantity).value < 80, 'L', iif(answer.value.ofType(Quantity).value >= 140, 'H', 'N'))) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Quantity).value < 80, 'Low', iif(answer.value.ofType(Quantity).value >= 140, 'High', 'Normal'))) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_systolic";
 
@@ -399,6 +476,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
       it.answer first as a then {
         a.value as v -> obs.value = v "value";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Quantity).value >= 90, 'H', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Quantity).value >= 90, 'High', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_diastolic";
 
@@ -415,6 +499,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
       it.answer first as a then {
         a.value as v -> obs.value = v "value";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Quantity).value < 35.0, 'L', iif(answer.value.ofType(Quantity).value >= 37.5, 'H', 'N'))) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Quantity).value < 35.0, 'Low', iif(answer.value.ofType(Quantity).value >= 37.5, 'High', 'Normal'))) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_temperature";
 
@@ -434,6 +525,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('++' | '+++' | '++++'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('++' | '+++' | '++++'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_urine_protein";
 
@@ -453,6 +551,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
           cv.display as d -> cc.text = d "valueText";
         } "codedValue";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Coding).code in ('++' | '+++' | '++++'), 'A', 'N')) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Coding).code in ('++' | '+++' | '++++'), 'Abnormal', 'Normal')) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_urine_acetone";
 
@@ -470,6 +575,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
       it.answer first as a then {
         a.value as v -> obs.value = v "value";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Quantity).value <= 2, 'L', iif(answer.value.ofType(Quantity).value > 5, 'H', 'N'))) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Quantity).value <= 2, 'Low', iif(answer.value.ofType(Quantity).value > 5, 'High', 'Normal'))) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_contractions";
 
@@ -486,6 +598,13 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
       it.answer first as a then {
         a.value as v -> obs.value = v "value";
       } "answer";
+      it -> obs.interpretation as interp then {
+        it -> interp.coding as icg then {
+          it -> icg.system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' "sys";
+          it -> icg.code = evaluate(it, iif(answer.value.ofType(Quantity).value < 20, 'L', iif(answer.value.ofType(Quantity).value > 60, 'H', 'N'))) "cd";
+          it -> icg.display = evaluate(it, iif(answer.value.ofType(Quantity).value < 20, 'Low', iif(answer.value.ofType(Quantity).value > 60, 'High', 'Normal'))) "dsp";
+        } "coding";
+      } "interpretation";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_contraction_duration";
 
@@ -539,6 +658,99 @@ group ExtractLabourCareGuide(source qr : QR, target bundle : Bundle) {
       } "answer";
       row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
     } "assessment_pushing";
+
+    // Medication. Oxytocin is written as the guide writes it, concentration
+    // and rate in one cell, with each also kept as a component; N when none
+    // is running.
+    row.item as it where (linkId = 'assessment/oxytocin' and item.where(linkId = 'assessment/oxytocin/running').answer.value.ofType(Coding).code = 'N') -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetSurveyCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'lcg-oxytocin' "cd";
+          it -> cg.display = 'Oxytocin' "dsp";
+        } "coding";
+      } "code";
+      it.item as running where (linkId = 'assessment/oxytocin/running') then {
+        running.answer first as a then {
+          a.value as cv -> obs.value = create('CodeableConcept') as cc then {
+            cv -> cc.coding = cv "valueCoding";
+            cv.display as d -> cc.text = d "valueText";
+          } "codedValue";
+        } "answer";
+      } "running";
+      row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
+    } "assessment_oxytocin_none";
+
+    row.item as it where (linkId = 'assessment/oxytocin' and item.where(linkId = 'assessment/oxytocin/concentration').answer.value.ofType(Quantity).exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetSurveyCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'lcg-oxytocin' "cd";
+          it -> cg.display = 'Oxytocin' "dsp";
+        } "coding";
+      } "code";
+      it -> obs.value = evaluate(it, item.where(linkId = 'assessment/oxytocin/concentration').answer.value.ofType(Quantity).value.toString() + ' U/L' + iif(item.where(linkId = 'assessment/oxytocin/rate').answer.value.ofType(Quantity).exists(), ', ' + item.where(linkId = 'assessment/oxytocin/rate').answer.value.ofType(Quantity).value.toString() + ' drops/min', '')) "written";
+      it.item as c where (linkId = 'assessment/oxytocin/concentration' and answer.value.ofType(Quantity).exists()) -> obs.component as comp then {
+        c -> comp.code as cc then {
+          c -> cc.coding as cg then {
+            c -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            c -> cg.code = 'lcg-oxytocin-concentration' "cd";
+            c -> cg.display = 'Oxytocin concentration' "dsp";
+          } "coding";
+        } "code";
+        c -> comp then SetComponentValue(c, comp) "value";
+      } "concentration";
+      it.item as r where (linkId = 'assessment/oxytocin/rate' and answer.value.ofType(Quantity).exists()) -> obs.component as comp then {
+        r -> comp.code as cc then {
+          r -> cc.coding as cg then {
+            r -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            r -> cg.code = 'lcg-oxytocin-rate' "cd";
+            r -> cg.display = 'Oxytocin rate' "dsp";
+          } "coding";
+        } "code";
+        r -> comp then SetComponentValue(r, comp) "value";
+      } "rate";
+      row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
+    } "assessment_oxytocin";
+
+    row.item as it where (linkId = 'assessment/medicine' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetSurveyCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'lcg-medicine' "cd";
+          it -> cg.display = 'Medicine' "dsp";
+        } "coding";
+      } "code";
+      it.answer first as a then {
+        a.value as v -> obs.value = v "value";
+      } "answer";
+      row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
+    } "assessment_medicine";
+
+    row.item as it where (linkId = 'assessment/iv-fluids' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {
+      qr -> obs, entry then BuildObsBase(qr, obs, entry) "base";
+      qr -> obs then SetSurveyCategory(qr, obs) "category";
+      it -> obs.code as cc then {
+        it -> cc.coding as cg then {
+          it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+          it -> cg.code = 'lcg-iv-fluids' "cd";
+          it -> cg.display = 'IV fluids' "dsp";
+        } "coding";
+      } "code";
+      it.answer first as a then {
+        a.value as cv -> obs.value = create('CodeableConcept') as cc then {
+          cv -> cc.coding = cv "valueCoding";
+          cv.display as d -> cc.text = d "valueText";
+        } "codedValue";
+      } "answer";
+      row -> obs then SetAssessmentTime(row, obs) "assessmentTime";
+    } "assessment_iv_fluids";
 
     // Shared decision-making
     row.item as it where (linkId = 'assessment/assessment' and answer.value.exists()) -> bundle.entry as entry, entry.resource = create('Observation') as obs then {

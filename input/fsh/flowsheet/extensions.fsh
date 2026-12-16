@@ -63,7 +63,10 @@ Context: ObservationDefinition
     start-row 1..1 and
     start-at 0..1 and
     slot 1..1 and
-    hours 0..1
+    hours 0..1 and
+    alert 0..1 and
+    limit 0..* and
+    alert-row 0..*
 * extension[key].value[x] only id
 * extension[key] ^short = "The stage's key in the grid API"
 * extension[title].value[x] only string
@@ -75,6 +78,21 @@ Context: ObservationDefinition
 * extension[slot] ^short = "How wide one column is"
 * extension[hours].value[x] only integer
 * extension[hours] ^short = "How many hours the paper chart prints for the stage"
+* extension[alert].value[x] only string
+* extension[alert] ^short = "The stage's alert as the paper chart prints it"
+* extension[limit] ^short = "How long the stage may run before it alerts; the first limit that applies is the stage's"
+* extension[limit].extension contains
+    after 1..1 and
+    fact 0..1 and
+    max 0..1
+* extension[limit].extension[after].value[x] only Quantity
+* extension[limit].extension[after] ^short = "How long after the stage opens it alerts"
+* extension[limit].extension[fact].value[x] only id
+* extension[limit].extension[fact] ^short = "The header row the limit depends on; without it the limit applies to every case"
+* extension[limit].extension[max].value[x] only decimal
+* extension[limit].extension[max] ^short = "The highest value of the fact the limit applies to"
+* extension[alert-row].value[x] only id
+* extension[alert-row] ^short = "A row whose readings are flagged once the stage has run past its limit"
 
 Extension: FlowsheetHeader
 Id: flowsheet-header
@@ -108,7 +126,7 @@ Context: ObservationDefinition
 Extension: FlowsheetAlert
 Id: flowsheet-alert
 Title: "Flowsheet alert"
-Description: "The row's alert column as the paper chart prints it, shown beside the row as a label. Which readings alert is decided by the rule engine when a reading is saved, and carried on the Observation's interpretation."
+Description: "The row's alert column as the paper chart prints it, shown beside the row as a label. Which readings alert is decided when a reading is saved, by the extraction map or the rule engine, and carried on the Observation's interpretation. An alert that depends on other readings, such as a lag, is declared with its own extension."
 Context: ObservationDefinition
 * value[x] only string
 
@@ -136,3 +154,23 @@ Title: "Flowsheet prefill"
 Description: "What the page a chart is drawn on fills a form's question with from that chart: \"latest:<row>\" for the row's latest reading in the window, \"total:<row>\" for its total. The person filling the form can still correct it, as at handover, where the last vitals and the totals come from the anaesthesia chart."
 Context: Questionnaire.item
 * value[x] only string
+
+Extension: FlowsheetSingleAlertLevel
+Id: flowsheet-single-alert-level
+Title: "Flowsheet single alert level"
+Description: "The chart has one alert level, as the WHO Labour Care Guide does: any flagged reading is an alert, and the grid folds a critical tier into the plain alert in the same direction."
+Context: ObservationDefinition
+* value[x] only boolean
+
+Extension: FlowsheetLag
+Id: flowsheet-lag
+Title: "Flowsheet lag"
+Description: "How long the row may hold one value before a reading that repeats it alerts, counted from the first reading at that value, as the cervix may hold a dilatation. One extension per value; a value with none never alerts this way."
+Context: ObservationDefinition
+* extension contains
+    at 1..1 and
+    after 1..1
+* extension[at].value[x] only decimal
+* extension[at] ^short = "The value held"
+* extension[after].value[x] only Quantity
+* extension[after] ^short = "How long it may be held"
