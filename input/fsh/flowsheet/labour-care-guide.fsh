@@ -6,7 +6,7 @@ Description: "The flowsheet template for the WHO Labour Care Guide."
 * status = #active
 * name = "labour-care-guide"
 * title = "Labour Care Guide"
-* version = "1.0.0"
+* version = "1.1.0"
 * code = SGHIDocumentTypeCodeSystem#labour-care-guide "WHO Labour Care Guide"
 * useContext[+].code = $usage-context-type#workflow
 * useContext[=].valueCodeableConcept = SGHIFlowsheetContextCodeSystem#labour
@@ -14,6 +14,9 @@ Description: "The flowsheet template for the WHO Labour Care Guide."
 * extension[FlowsheetScope].valueCode = #encounter
 * extension[FlowsheetDefaultWindow].valueQuantity = 48 'h'
 * extension[FlowsheetMaxWindow].valueQuantity = 31 'd'
+// The guide has one alert level: any observation meeting the alert column is
+// circled (WHO user's manual, p. 6).
+* extension[FlowsheetSingleAlertLevel].valueBoolean = true
 * extension[FlowsheetAliases].valueCanonical = Canonical(flowsheet-observation-aliases)
 // The two forms the chart records through. Each is one Questionnaire on the
 // CDR, named by id so the reference resolves on every environment, and both
@@ -32,11 +35,21 @@ Description: "The flowsheet template for the WHO Labour Care Guide."
 * extension[FlowsheetStage][=].extension[start-at].valueDecimal = 10
 * extension[FlowsheetStage][=].extension[slot].valueQuantity = 15 'min'
 * extension[FlowsheetStage][=].extension[hours].valueInteger = 3
+// WHO alerts at 3 h or more in a nulliparous woman and 2 h or more in a
+// multiparous one. Parity unrecorded takes the shorter limit.
+* extension[FlowsheetStage][=].extension[alert].valueString = "≥3 h nulliparous, ≥2 h multiparous"
+* extension[FlowsheetStage][=].extension[limit][+].extension[after].valueQuantity = 3 'h'
+* extension[FlowsheetStage][=].extension[limit][=].extension[fact].valueId = "parity"
+* extension[FlowsheetStage][=].extension[limit][=].extension[max].valueDecimal = 0
+* extension[FlowsheetStage][=].extension[limit][+].extension[after].valueQuantity = 2 'h'
+* extension[FlowsheetStage][=].extension[alert-row][+].valueId = "pushing"
+* extension[FlowsheetStage][=].extension[alert-row][+].valueId = "descent"
 * hasMember[+] = Reference(labour-care-guide-admission)
 * hasMember[+] = Reference(labour-care-guide-supportive-care)
 * hasMember[+] = Reference(labour-care-guide-baby)
 * hasMember[+] = Reference(labour-care-guide-woman)
 * hasMember[+] = Reference(labour-care-guide-labour-progress)
+* hasMember[+] = Reference(labour-care-guide-medication)
 * hasMember[+] = Reference(labour-care-guide-shared-decision-making)
 
 Instance: labour-care-guide-admission
@@ -133,6 +146,7 @@ Usage: #definition
 * code = $sghi-concept#lcg-companion "Companion present"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "N"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 60)
 
@@ -143,6 +157,7 @@ Usage: #definition
 * code = $sghi-concept#lcg-pain-relief "Pain relief given"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "N"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 60)
 
@@ -153,6 +168,7 @@ Usage: #definition
 * code = $sghi-concept#lcg-oral-fluid "Oral fluid taken"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "N"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 60)
 
@@ -163,6 +179,7 @@ Usage: #definition
 * code = $sghi-concept#lcg-posture "Posture"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "SP"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 60)
 
@@ -188,6 +205,7 @@ Usage: #definition
 * extension[FlowsheetPlot].valueRange.low = 80 '/min'
 * extension[FlowsheetPlot].valueRange.high = 200 '/min'
 * extension[FlowsheetAlert].valueString = "<110, ≥160"
+* insert MostSignificant
 * insert AbsoluteRange(50, 240, /min)
 
 Instance: labour-care-guide-fhr-deceleration
@@ -197,6 +215,7 @@ Usage: #definition
 * code = $sghi-concept#lcg-fhr-deceleration "Fetal heart rate deceleration"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "L"
+* insert MostSignificant
 
 Instance: labour-care-guide-amniotic-fluid
 InstanceOf: ObservationDefinition
@@ -205,6 +224,7 @@ Usage: #definition
 * code = $sghi-concept#lcg-amniotic-fluid "Amniotic fluid"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "M+++, B"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 
@@ -215,6 +235,7 @@ Usage: #definition
 * code = $loinc#11874-5 "Fetal position"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "P, T"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 
@@ -225,6 +246,7 @@ Usage: #definition
 * code = $sghi-concept#lcg-caput "Caput"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "+++"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 
@@ -235,6 +257,7 @@ Usage: #definition
 * code = $sghi-concept#lcg-moulding "Moulding"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "+++"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 
@@ -260,6 +283,7 @@ Usage: #definition
 * extension[FlowsheetPlot].valueRange.low = 40 '/min'
 * extension[FlowsheetPlot].valueRange.high = 160 '/min'
 * extension[FlowsheetAlert].valueString = "<60, ≥120"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 * insert AbsoluteRange(20, 250, /min)
@@ -274,6 +298,7 @@ Usage: #definition
 * extension[FlowsheetPlot].valueRange.low = 60 'mm[Hg]'
 * extension[FlowsheetPlot].valueRange.high = 200 'mm[Hg]'
 * extension[FlowsheetAlert].valueString = "<80, ≥140"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 
@@ -287,6 +312,7 @@ Usage: #definition
 * extension[FlowsheetPlot].valueRange.low = 30 'mm[Hg]'
 * extension[FlowsheetPlot].valueRange.high = 130 'mm[Hg]'
 * extension[FlowsheetAlert].valueString = "≥90"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 
@@ -301,6 +327,7 @@ Usage: #definition
 * extension[FlowsheetPlot].valueRange.high = 40 'Cel'
 * extension[FlowsheetDecimals].valueInteger = 1
 * extension[FlowsheetAlert].valueString = "<35.0, ≥37.5"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 
@@ -311,6 +338,7 @@ Usage: #definition
 * code = $loinc#20454-5 "Protein [Presence] in Urine by Test strip"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "++, +++, ++++"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 
@@ -321,6 +349,7 @@ Usage: #definition
 * code = $loinc#2514-8 "Ketones [Presence] in Urine by Test strip"
 * permittedDataType = #CodeableConcept
 * extension[FlowsheetAlert].valueString = "++, +++, ++++"
+* insert MostSignificant
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 
@@ -345,6 +374,7 @@ Usage: #definition
 * extension[FlowsheetPlot].valueRange.low = 0 '{#}/(10.min)'
 * extension[FlowsheetPlot].valueRange.high = 6 '{#}/(10.min)'
 * extension[FlowsheetAlert].valueString = "≤2, >5"
+* insert MostSignificant
 
 Instance: labour-care-guide-contraction-duration
 InstanceOf: ObservationDefinition
@@ -354,6 +384,7 @@ Usage: #definition
 * permittedDataType = #Quantity
 * permittedUnit = $ucum#s "seconds"
 * extension[FlowsheetAlert].valueString = "<20, >60"
+* insert MostSignificant
 
 Instance: labour-care-guide-cervix
 InstanceOf: ObservationDefinition
@@ -364,6 +395,13 @@ Usage: #definition
 * permittedUnit = $ucum#cm "cm"
 * extension[FlowsheetPlot].valueRange.low = 5 'cm'
 * extension[FlowsheetPlot].valueRange.high = 10 'cm'
+// No progress for the lag time of the dilatation alerts (WHO user's manual, p. 18).
+* extension[FlowsheetAlert].valueString = "5 cm ≥6 h, 6 cm ≥5 h, 7 cm ≥3 h, 8 cm ≥2.5 h, 9 cm ≥2 h"
+* insert Lag(5, 360)
+* insert Lag(6, 300)
+* insert Lag(7, 180)
+* insert Lag(8, 150)
+* insert Lag(9, 120)
 * insert CellWidth(first, 60)
 * insert CellWidth(second, 30)
 * insert AbsoluteRange(0, 10, cm)
@@ -389,6 +427,47 @@ Usage: #definition
 * qualifiedValue[+].rangeCategory = #absolute
 * qualifiedValue[=].range.low = 0 '{fifths}'
 * qualifiedValue[=].range.high = 5 '{fifths}'
+
+// Section 6 of the guide (WHO user's manual, pp. 20-21). Seeing the oxytocin
+// beside the contractions is how hyperstimulation is spotted.
+Instance: labour-care-guide-medication
+InstanceOf: ObservationDefinition
+Usage: #definition
+* insert FlowsheetSection(medication, Medication)
+* code = SGHIDocumentTypeCodeSystem#labour-care-guide "WHO Labour Care Guide"
+* hasMember[+] = Reference(labour-care-guide-oxytocin)
+* hasMember[+] = Reference(labour-care-guide-medicine)
+* hasMember[+] = Reference(labour-care-guide-iv-fluids)
+
+// Written as the guide writes it, "5 U/L, 20 drops/min", or N when none is
+// running; the concentration and rate are also components of the reading.
+Instance: labour-care-guide-oxytocin
+InstanceOf: ObservationDefinition
+Usage: #definition
+* insert FlowsheetRow(oxytocin, Oxytocin)
+* code = $sghi-concept#lcg-oxytocin "Oxytocin in labour"
+* permittedDataType[+] = #string
+* permittedDataType[+] = #CodeableConcept
+* insert CellWidth(second, 30)
+
+Instance: labour-care-guide-medicine
+InstanceOf: ObservationDefinition
+Usage: #definition
+* insert FlowsheetRow(medicine, Medicine)
+* code = $sghi-concept#lcg-medicine "Medicine in labour"
+* permittedDataType[+] = #string
+* permittedDataType[+] = #CodeableConcept
+* insert CellWidth(first, 60)
+* insert CellWidth(second, 60)
+
+Instance: labour-care-guide-iv-fluids
+InstanceOf: ObservationDefinition
+Usage: #definition
+* insert FlowsheetRow(iv-fluids, IV fluids)
+* code = $sghi-concept#lcg-iv-fluids "IV fluids in labour"
+* permittedDataType = #CodeableConcept
+* insert CellWidth(first, 60)
+* insert CellWidth(second, 60)
 
 Instance: labour-care-guide-shared-decision-making
 InstanceOf: ObservationDefinition

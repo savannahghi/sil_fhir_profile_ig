@@ -49,6 +49,7 @@ Description: "Which value a cell shows when several readings fall in it."
 * ^caseSensitive = true
 * #latest "Latest" "The newest reading, with the others kept behind it."
 * #sum "Sum" "The readings added up, as intake and output volumes need."
+* #significant "Most significant" "The reading that alerts, the furthest out where several do, and the latest where none does, as the WHO Labour Care Guide records the most clinically significant value of a window."
 
 ValueSet: SGHIFlowsheetAggregates
 Id: flowsheet-aggregates

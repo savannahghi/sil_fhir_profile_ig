@@ -18,3 +18,10 @@ RuleSet: AbsoluteRange(low, high, unit)
 RuleSet: CellWidth(stage, minutes)
 * extension[FlowsheetCellWidth][+].extension[stage].valueId = "{stage}"
 * extension[FlowsheetCellWidth][=].extension[width].valueQuantity = {minutes} 'min'
+
+RuleSet: Lag(at, minutes)
+* extension[FlowsheetLag][+].extension[at].valueDecimal = {at}
+* extension[FlowsheetLag][=].extension[after].valueQuantity = {minutes} 'min'
+
+RuleSet: MostSignificant
+* extension[FlowsheetAggregate].valueCode = #significant
