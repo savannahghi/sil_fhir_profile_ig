@@ -1,0 +1,238 @@
+/// url = "https://fhir.slade360.co.ke/fhir/StructureMap/ExtractNutritionFeedingChart"
+/// name = "ExtractNutritionFeedingChart"
+/// title = "Nutrition Feeding Chart Extraction"
+/// status = "active"
+/// description = "A NutritionIntake and an Observation per feed. The NutritionIntake records the food given and how much. The Observation is LOINC 8985-4 with the amount given as its value, and carries the route, the food and the target amount as components: the rows of the nutrition feeding chart's flowsheet."
+
+uses "http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse" alias QR as source
+uses "http://hl7.org/fhir/StructureDefinition/Bundle" alias Bundle as target
+uses "http://hl7.org/fhir/StructureDefinition/Observation" alias Observation as target
+uses "http://hl7.org/fhir/StructureDefinition/NutritionIntake" alias NutritionIntake as target
+
+group ExtractNutritionFeedingChart(source qr : QR, target bundle : Bundle) {
+  qr -> bundle.type = 'transaction' "setBundleType";
+
+  // A feed counts once it says how much was given, in millilitres.
+  qr.item as row where (linkId = 'feed' and item.where(linkId = 'feed/given').answer.value.where(($this is Quantity and value.exists() and (code.empty() or code = 'mL')) or $this is decimal or $this is integer).exists()) then {
+
+    // ── What was given ──────────────────────────────────────────────────────
+    row -> bundle.entry as ie, ie.resource = create('NutritionIntake') as ni then {
+      qr -> ni, ie then BuildNutritionIntakeBase(qr, ni, ie) "base";
+      row -> ni.status = 'completed' "status";
+      qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> ni.encounter = e "encounter";
+      qr.id as qid where ($this.hasValue()) -> ni.derivedFrom = create('Reference') as ref, ref.reference = qid "linkQuestionnaireResponse";
+      // consumedItem needs both type and nutritionProduct, so one rule builds it.
+      row -> ni.consumedItem as ci then {
+        row -> ci.type as ct then {
+          row -> ct.coding as cg then {
+            row -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            row -> cg.code = 'feeding-nutrition-feed' "cd";
+            row -> cg.display = 'Nutrition feed' "dsp";
+          } "coding";
+        } "type";
+        row.item as it where (linkId = 'feed/food') then {
+          it.answer first as a then {
+            a.value as food where ($this is string) -> ci.nutritionProduct = create('CodeableReference') as npr, npr.concept as npc, npc.text = food "product";
+          } "answer";
+        } "foodRule";
+        row where (item.where(linkId = 'feed/food').answer.value.where($this is string).exists().not()) -> ci.nutritionProduct = create('CodeableReference') as npr, npr.concept as npc, npc.text = 'Food not recorded on the chart' "productFallback";
+        row.item as it where (linkId = 'feed/given') -> ci.amount = create('Quantity') as q then SetMillilitres(it, q) "amount";
+      } "consumedItem";
+      row -> ni then SetIntakeTime(qr, row, ni) "occurrence";
+    } "intake";
+
+    // ── The chart's row: amount given, with route, food and target ─────────
+    row -> bundle.entry as oe, oe.resource = create('Observation') as obs then {
+      qr -> obs, oe then BuildObsBase(qr, obs, oe) "base";
+      qr -> obs then SetTherapyCategory(qr, obs) "category";
+      row -> obs.code as cc then {
+        row -> cc.coding as cg then {
+          row -> cg.system = 'http://loinc.org' "sys";
+          row -> cg.code = '8985-4' "cd";
+          row -> cg.display = 'Fluid intake Measured' "dsp";
+        } "coding";
+      } "code";
+      row.item as it where (linkId = 'feed/given') -> obs.value = create('Quantity') as q then SetMillilitres(it, q) "value";
+      row.item as it where (linkId = 'feed/route' and answer.value.where($this is Coding).exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'http://loinc.org' "sys";
+            it -> cg.code = '8991-2' "cd";
+            it -> cg.display = 'Fluid intake route' "dsp";
+          } "coding";
+        } "code";
+        it -> comp then SetComponentCodedValue(it, comp) "value";
+      } "route";
+      row.item as it where (linkId = 'feed/food' and answer.value.where($this is string).exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'feeding-food-given' "cd";
+            it -> cg.display = 'Food given' "dsp";
+          } "coding";
+        } "code";
+        it.answer first as a then {
+          a.value as food where ($this is string) -> comp.value = food "value";
+        } "answer";
+      } "food";
+      row.item as it where (linkId = 'feed/target' and answer.value.where(($this is Quantity and value.exists() and (code.empty() or code = 'mL')) or $this is decimal or $this is integer).exists()) -> obs.component as comp then {
+        it -> comp.code as cc then {
+          it -> cc.coding as cg then {
+            it -> cg.system = 'https://fhir.slade360.co.ke/fhir/CodeSystem/concept-codesystem' "sys";
+            it -> cg.code = 'feeding-target-amount' "cd";
+            it -> cg.display = 'Target amount' "dsp";
+          } "coding";
+        } "code";
+        it -> comp.value = create('Quantity') as q then SetMillilitres(it, q) "value";
+      } "target";
+      row -> obs then SetFeedTime(qr, row, obs) "effective";
+    } "observation";
+  } "feeds";
+}
+
+// The answer in millilitres, whether the form sent a Quantity or a bare number.
+// Callers check first that the answer is one of the two, so the Quantity they
+// create is never left empty.
+group SetMillilitres(source it, target q) {
+  it.answer first as a then {
+    a.value as v where ($this is Quantity) then {
+      v.value as n -> q.value = n "value";
+    } "quantity";
+    a.value as v where ($this is decimal or $this is integer) -> q.value = v "number";
+  } "answer";
+  it -> q.unit = 'mL' "unit";
+  it -> q.system = 'http://unitsofmeasure.org' "system";
+  it -> q.code = 'mL' "code";
+}
+
+// When the feed was given: its own date and time, else the response's. Set once,
+// never overwritten, because the transform engine does not reliably replace a
+// choice element it has already set. Only a full date and time with its zone
+// counts as the feed's: the flowsheet places a reading by it, and the cast would
+// throw on anything less.
+group SetFeedTime(source qr : QR, source row, target obs : Observation) {
+  row.item as it where (linkId = 'feed/at') then {
+    it.answer first as a then {
+      a.value as v where ($this.toString().matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$')) -> evaluate(v, $this.toString()) as at, obs.effective = cast(at, 'dateTime') "effective";
+    } "answer";
+  } "atRule";
+  row where (item.where(linkId = 'feed/at').answer.value.where($this.toString().matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$')).exists().not()) then {
+    qr.authored as t -> obs.effective = t "effectiveFallback";
+  } "fallback";
+}
+
+group SetIntakeTime(source qr : QR, source row, target ni : NutritionIntake) {
+  row.item as it where (linkId = 'feed/at') then {
+    it.answer first as a then {
+      a.value as v where ($this.toString().matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$')) -> evaluate(v, $this.toString()) as at, ni.occurrence = cast(at, 'dateTime') "occurrence";
+    } "answer";
+  } "atRule";
+  row where (item.where(linkId = 'feed/at').answer.value.where($this.toString().matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$')).exists().not()) then {
+    qr.authored as t -> ni.occurrence = t "occurrenceFallback";
+  } "fallback";
+}
+
+// Nutritional therapy is what HL7's observation categories name "therapy".
+group SetTherapyCategory(source qr : QR, target obs : Observation) {
+  qr -> obs.category as cat then {
+    qr -> cat.coding as coding then {
+      qr -> coding.system = 'http://terminology.hl7.org/CodeSystem/observation-category' "categorySystem";
+      qr -> coding.code = 'therapy' "categoryCode";
+      qr -> coding.display = 'Therapy' "categoryDisplay";
+    } "categoryCoding";
+  } "category";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Shared scaffolding, as in the milk feeding chart's map. Repeated in each map
+// rather than imported: the transform engine resolves `imports` against whatever
+// StructureMaps happen to be on the server, and a form that stops extracting
+// because a shared map was not uploaded is a worse failure than a duplicated
+// group. Source parameters are left untyped on purpose; see that map.
+// ─────────────────────────────────────────────────────────────────────────────
+
+group BuildObsBase(source qr : QR, target obs : Observation, target entry) {
+  qr -> obs then SetResponseProvenance(qr, obs) "responseProvenance";
+  qr -> obs.id = uuid() then SetObservationFullUrl(obs, entry) "idAndFullUrl";
+
+  qr -> entry.request as request then {
+    qr -> request.method = 'POST' "requestMethod";
+    qr -> request.url = 'Observation' "requestUrl";
+  } "entryRequest";
+
+  qr -> obs.status = 'final' "status";
+  qr.subject as s where (((reference.exists() and (reference.startsWith('Patient/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Patient'))))) -> obs.subject = s "subject";
+  qr.encounter as e where (((reference.exists() and (reference.startsWith('Encounter/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Encounter'))))) -> obs.encounter = e "encounter";
+
+  // A stored response's id already reads "QuestionnaireResponse/<id>"; the
+  // hasValue() guard stops an unsaved one writing "QuestionnaireResponse/null".
+  qr.id as qid where ($this.hasValue()) -> obs.derivedFrom = create('Reference') as ref, ref.reference = qid "linkQuestionnaireResponse";
+  qr -> obs then ConformObservation(qr, obs) "profileConformance";
+}
+
+group SetObservationFullUrl(source obs : Observation, target entry) {
+  obs.id as id -> entry.fullUrl = append('https://fhir.slade360.co.ke/fhir/Observation/', id) "assignFullUrl";
+}
+
+// Reads the answer through the untyped `.value` accessor: `valueCoding` by name
+// fails at transform time on HAPI R5.
+group SetComponentCodedValue(source it, target comp) {
+  it.answer first as a then {
+    a.value as cv -> comp.value = create('CodeableConcept') as cc then {
+      cv -> cc.coding = cv "valueCoding";
+      cv.display as d -> cc.text = d "valueText";
+    } "codedValue";
+  } "componentAnswer";
+}
+
+group BuildNutritionIntakeBase(source qr : QR, target r : NutritionIntake, target entry) {
+  qr -> r then SetResponseProvenance(qr, r) "responseProvenance";
+  qr -> r.id = uuid() then SetNutritionIntakeFullUrl(r, entry) "idAndFullUrl";
+  qr -> entry.request as request then {
+    qr -> request.method = 'POST' "requestMethod";
+    qr -> request.url = 'NutritionIntake' "requestUrl";
+  } "entryRequest";
+  qr.subject as s where (((reference.exists() and (reference.startsWith('Patient/') or reference.startsWith('Group/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/Group'))))) -> r.subject = s "subject";
+  qr.authored as t -> r.recorded = t "recorded";
+  // Who, by the identity rule: the response's author, else its source.
+  qr.author as au where (((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/') or reference.startsWith('Organization/') or reference.startsWith('CareTeam/') or reference.startsWith('Patient/') or reference.startsWith('Device/') or reference.startsWith('RelatedPerson/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole') or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/CareTeam') or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/Device') or ('/' + type).endsWith('/RelatedPerson'))))) -> r.performer as p, p.actor = au "performerFromAuthor";
+  qr where (author.where(((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/') or reference.startsWith('Organization/') or reference.startsWith('CareTeam/') or reference.startsWith('Patient/') or reference.startsWith('Device/') or reference.startsWith('RelatedPerson/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole') or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/CareTeam') or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/Device') or ('/' + type).endsWith('/RelatedPerson'))))).exists().not()) then {
+    qr.source as src where (((reference.exists() and (reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/') or reference.startsWith('Organization/') or reference.startsWith('CareTeam/') or reference.startsWith('Patient/') or reference.startsWith('Device/') or reference.startsWith('RelatedPerson/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole') or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/CareTeam') or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/Device') or ('/' + type).endsWith('/RelatedPerson'))))) -> r.performer as p, p.actor = src "performerFromSource";
+  } "performerFallback";
+}
+
+group SetNutritionIntakeFullUrl(source r : NutritionIntake, target entry) {
+  r.id as id -> entry.fullUrl = append('https://fhir.slade360.co.ke/fhir/NutritionIntake/', id) "assignFullUrl";
+}
+
+// ── Provenance and tenancy ───────────────────────────────────────────────────
+//
+// The form's document type as a tag, so its entries can be found again; every
+// tag the response carries, which is how the tenant reaches the record; and the
+// response's identifiers, as they are.
+
+group SetResponseProvenance(source qr : QR, target r) {
+  qr -> r.meta as m then {
+    qr -> m.tag as t then {
+      qr -> t.system = 'http://slade360edi.com/questionnaire-provenance' "provenanceSystem";
+      qr -> t.code = 'nutrition-feeding-chart' "provenanceCode";
+      qr -> t.display = 'Nutrition feeding chart' "provenanceDisplay";
+    } "provenanceTag";
+  } "provenanceMeta";
+
+  qr.meta as qm then {
+    qm.tag as qt -> r.meta as m, m.tag = qt "copyTag";
+  } "tenantTags";
+
+  qr.identifier as qid where (assigner.empty() or assigner.where(((reference.exists() and (reference.startsWith('Organization/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization'))))).exists()) -> r.identifier = qid "identifier";
+}
+
+// ── Conformance to the IG profiles ───────────────────────────────────────────
+
+group ConformObservation(source qr : QR, target r) {
+  qr.authored as t where ($this.toString().length() >= 20) -> r.issued = cast(t, 'instant') "issued";
+  qr.author as au where (((reference.exists() and (reference.startsWith('Organization/') or reference.startsWith('Patient/') or reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole'))))) -> r.performer = au "performerFromAuthor";
+  qr where (author.where(((reference.exists() and (reference.startsWith('Organization/') or reference.startsWith('Patient/') or reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole'))))).exists().not()) then {
+    qr.source as src where (((reference.exists() and (reference.startsWith('Organization/') or reference.startsWith('Patient/') or reference.startsWith('Practitioner/') or reference.startsWith('PractitionerRole/'))) or (reference.empty() and (type.empty() or ('/' + type).endsWith('/Organization') or ('/' + type).endsWith('/Patient') or ('/' + type).endsWith('/Practitioner') or ('/' + type).endsWith('/PractitionerRole'))))) -> r.performer = src "performerFromSource";
+  } "performerFallback";
+}
