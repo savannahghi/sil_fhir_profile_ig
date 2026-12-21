@@ -6,7 +6,7 @@ Description: "The flowsheet template for the nutrition feeding chart, on the war
 * status = #active
 * name = "nutrition-feeding-chart"
 * title = "Nutrition feeding"
-* version = "1.0.0"
+* version = "1.1.0"
 * code = SGHIDocumentTypeCodeSystem#nutrition-feeding-chart "Nutrition feeding chart"
 * useContext[+].code = $usage-context-type#workflow
 * useContext[=].valueCodeableConcept = SGHIFlowsheetContextCodeSystem#inpatient
@@ -16,6 +16,9 @@ Description: "The flowsheet template for the nutrition feeding chart, on the war
 * extension[FlowsheetScope].valueCode = #encounter
 * extension[FlowsheetDefaultWindow].valueQuantity = 24 'h'
 * extension[FlowsheetMaxWindow].valueQuantity = 14 'd'
+// A screen opens the entry form by the id that ends this url, the same id on
+// every environment, so the form must carry it wherever feeds are recorded.
+* extension[FlowsheetEntryQuestionnaire].valueCanonical = "https://fhir.slade360.co.ke/fhir/Questionnaire/1c433ca6-fd68-5864-9129-3cd40e71aaad"
 * hasMember[+] = Reference(nutrition-feeding-chart-route)
 * hasMember[+] = Reference(nutrition-feeding-chart-food)
 * hasMember[+] = Reference(nutrition-feeding-chart-target)
